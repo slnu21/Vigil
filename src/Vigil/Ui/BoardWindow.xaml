@@ -1,0 +1,47 @@
+<Window x:Class="Vigil.Ui.BoardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Vigil"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        AllowsTransparency="False"
+        Topmost="False"
+        Width="360" Height="600"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        FontFamily="Segoe UI Variable Text, Segoe UI">
+
+    <Border x:Name="Root" Background="#1E1E28">
+        <DockPanel LastChildFill="True">
+
+            <!-- Header -->
+            <Grid DockPanel.Dock="Top" Height="46">
+                <TextBlock x:Name="Brand" Text="VIGIL"
+                           VerticalAlignment="Center" Margin="16,0,0,0"
+                           FontSize="14" FontWeight="SemiBold"
+                           Foreground="#E6E6EE" />
+                <Button x:Name="CloseBtn" Content="&#x2715;"
+                        Width="34" Height="34"
+                        HorizontalAlignment="Right" Margin="0,0,8,0"
+                        Background="Transparent" BorderThickness="0"
+                        Foreground="#9AA0B4" FontSize="13" Cursor="Hand"
+                        ToolTip="종료 / Exit" Click="CloseBtn_Click" />
+            </Grid>
+
+            <!-- Empty-state body (session cards land here in Phase 3) -->
+            <Grid x:Name="Body">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <TextBlock x:Name="EmptyTitle" Text="세션 없음"
+                               HorizontalAlignment="Center"
+                               FontSize="15" Foreground="#C7CBDA" />
+                    <TextBlock x:Name="EmptySub" Text="살아있는 Claude Code 세션이 여기 표시됩니다"
+                               HorizontalAlignment="Center" TextAlignment="Center"
+                               Margin="0,6,0,0" MaxWidth="240" TextWrapping="Wrap"
+                               FontSize="12" Foreground="#7B819A" />
+                </StackPanel>
+            </Grid>
+
+        </DockPanel>
+    </Border>
+</Window>

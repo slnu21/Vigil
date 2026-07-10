@@ -1,0 +1,16 @@
+<Project>
+
+  <!-- Single source of truth for version and shared metadata (slnu21 convention). -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Authors>slnu21 (SlnU)</Authors>
+    <Company>SlnU</Company>
+    <Product>Vigil</Product>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+</Project>

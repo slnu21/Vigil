@@ -1,0 +1,15 @@
+# ---- build output ----
+bin/
+obj/
+*.user
+.vs/
+
+# ---- harness-local context (slnu21 convention: 로컬 원본, 미추적) ----
+.claude/
+CLAUDE.md
+docs/
+.atlas/
+
+# ---- OS ----
+Thumbs.db
+desktop.ini
