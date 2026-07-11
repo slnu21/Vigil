@@ -37,6 +37,11 @@ public partial class App : Application
         Palette.Apply(_theme.IsLight);
         _theme.Changed += (_, _) => Dispatcher.Invoke(() => Palette.Apply(_theme!.IsLight));
 
+        // Load the pixel-pet sprites (deployed by tools/prep-sprites.ps1).
+        var spritesDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vigil", "sprites");
+        Sprites.AnimalRegistry.Current = new Sprites.AnimalRegistry(spritesDir);
+
         var s = _settings.Current;
         _board = new BoardWindow(_theme, s.RailWidthDip, s.FlyoutWidthDip);
         _appBar = new AppBarHost(_board,

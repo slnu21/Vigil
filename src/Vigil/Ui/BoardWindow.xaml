@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Vigil.Ui"
         xmlns:s="clr-namespace:Vigil.Sessions"
+        xmlns:sp="clr-namespace:Vigil.Sprites"
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
         xmlns:cm="clr-namespace:System.ComponentModel;assembly=WindowsBase"
         xmlns:sc="clr-namespace:System.Windows.Controls;assembly=PresentationFramework"
@@ -39,16 +40,18 @@
             </CollectionViewSource.LiveSortingProperties>
         </CollectionViewSource>
 
-        <!-- Rail slot: a status-coloured chip with the project initial (a pixel pet replaces this in Phase C) -->
+        <!-- Rail slot: the session's pixel pet + a status-coloured underline -->
         <DataTemplate x:Key="RailItemTemplate" DataType="{x:Type s:SessionModel}">
-            <Grid Height="46" ToolTip="{Binding MetaLine}">
-                <Border Width="34" Height="34" CornerRadius="8" VerticalAlignment="Center"
+            <Grid Height="54" ToolTip="{Binding MetaLine}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <sp:PetView Grid.Row="0" Width="46" Height="44"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Border Grid.Row="1" Height="3" Width="24" CornerRadius="1.5" Margin="0,0,0,5"
                         HorizontalAlignment="Center"
-                        Background="{Binding StatusKey, Converter={StaticResource StatusBrush}}">
-                    <TextBlock Text="{Binding Initial}" Foreground="White"
-                               FontSize="14" FontWeight="SemiBold"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
+                        Background="{Binding StatusKey, Converter={StaticResource StatusBrush}}" />
             </Grid>
         </DataTemplate>
 
@@ -58,7 +61,10 @@
                 <Grid>
                     <Rectangle Width="3" HorizontalAlignment="Left"
                                Fill="{Binding StripeKey, Converter={StaticResource StatusBrush}}" />
-                    <StackPanel Margin="18,13,16,15">
+                    <DockPanel Margin="14,11,16,13" LastChildFill="True">
+                    <sp:PetView DockPanel.Dock="Left" Width="54" Height="54"
+                                VerticalAlignment="Top" Margin="0,0,10,0" />
+                    <StackPanel>
                         <Grid>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Ellipse Width="8" Height="8" VerticalAlignment="Center"
@@ -114,6 +120,7 @@
                                        Foreground="{DynamicResource Vigil.TextMuted}" />
                         </Grid>
                     </StackPanel>
+                    </DockPanel>
                 </Grid>
             </Border>
         </DataTemplate>
