@@ -3,6 +3,7 @@ bin/
 obj/
 *.user
 .vs/
+dist/
 
 # ---- harness-local context (slnu21 convention: 로컬 원본, 미추적) ----
 .claude/
