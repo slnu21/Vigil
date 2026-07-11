@@ -40,16 +40,21 @@
             </CollectionViewSource.LiveSortingProperties>
         </CollectionViewSource>
 
-        <!-- Rail slot: the session's pixel pet + a status-coloured underline -->
+        <!-- Rail slot: the session's (larger) pixel pet + context % + a status-coloured underline -->
         <DataTemplate x:Key="RailItemTemplate" DataType="{x:Type s:SessionModel}">
-            <Grid Height="54" ToolTip="{Binding MetaLine}">
+            <Grid ToolTip="{Binding MetaLine}" Margin="0,3,0,4">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <sp:PetView Grid.Row="0" Width="46" Height="44"
+                <sp:PetView Grid.Row="0" Width="54" Height="56"
                             HorizontalAlignment="Center" VerticalAlignment="Center" />
-                <Border Grid.Row="1" Height="3" Width="24" CornerRadius="1.5" Margin="0,0,0,5"
+                <TextBlock Grid.Row="1" Text="{Binding CtxPercentText}" HorizontalAlignment="Center"
+                           Margin="0,1,0,2" FontFamily="Cascadia Code, Consolas" FontSize="9.5"
+                           Foreground="{Binding StatusKey, Converter={StaticResource StatusBrush}}"
+                           Visibility="{Binding HasCtx, Converter={StaticResource BoolVis}}" />
+                <Border Grid.Row="2" Height="3" Width="24" CornerRadius="1.5"
                         HorizontalAlignment="Center"
                         Background="{Binding StatusKey, Converter={StaticResource StatusBrush}}" />
             </Grid>
@@ -115,9 +120,15 @@
                                          Height="4" Margin="9,0" VerticalAlignment="Center"
                                          Background="{DynamicResource Vigil.Border}"
                                          Foreground="{DynamicResource Vigil.Accent}" />
-                            <TextBlock Grid.Column="2" Text="{Binding CtxPercentText}" VerticalAlignment="Center"
-                                       FontFamily="Cascadia Code, Consolas" FontSize="11.5"
-                                       Foreground="{DynamicResource Vigil.TextMuted}" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding CtxTokensText}" Margin="0,0,7,0"
+                                           FontFamily="Cascadia Code, Consolas" FontSize="10.5"
+                                           Foreground="{DynamicResource Vigil.Faint}"
+                                           Visibility="{Binding HasCtxTokens, Converter={StaticResource BoolVis}}" />
+                                <TextBlock Text="{Binding CtxPercentText}"
+                                           FontFamily="Cascadia Code, Consolas" FontSize="11.5"
+                                           Foreground="{DynamicResource Vigil.TextMuted}" />
+                            </StackPanel>
                         </Grid>
                     </StackPanel>
                     </DockPanel>
@@ -157,6 +168,74 @@
                                 ToolTip="종료 / Exit" Click="CloseBtn_Click" />
                     </StackPanel>
                 </Grid>
+
+                <!-- Subscription budget (5h / 7d) -->
+                <Border DockPanel.Dock="Top" Padding="16,10,16,12"
+                        BorderBrush="{DynamicResource Vigil.Border}" BorderThickness="0,0,0,1"
+                        Visibility="{Binding Usage.HasData, Converter={StaticResource BoolVis}}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,7">
+                            <TextBlock Text="구독 남은 사용량" VerticalAlignment="Center"
+                                       FontSize="10.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Vigil.Faint}" />
+                            <TextBlock Text="{Binding Usage.AsOfText}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       FontSize="9.5" Foreground="{DynamicResource Vigil.Faint}" />
+                        </Grid>
+                        <!-- 5-hour -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="5시간" VerticalAlignment="Center"
+                                       FontSize="11.5" Foreground="{DynamicResource Vigil.TextMuted}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Usage.FiveHour.ResetsInText}"
+                                       VerticalAlignment="Center" HorizontalAlignment="Right" Margin="10,0,10,0"
+                                       FontSize="10.5" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource Vigil.Faint}" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="남은 " FontSize="11.5"
+                                           Foreground="{DynamicResource Vigil.TextMuted}" />
+                                <TextBlock Text="{Binding Usage.FiveHour.RemainingText}"
+                                           FontFamily="Cascadia Code, Consolas" FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{Binding Usage.FiveHour.ColorKey, Converter={StaticResource StatusBrush}}" />
+                            </StackPanel>
+                        </Grid>
+                        <ProgressBar Template="{StaticResource FlatBar}" Minimum="0" Maximum="1"
+                                     Value="{Binding Usage.FiveHour.BarFraction, Mode=OneWay}"
+                                     Height="5" Margin="0,4,0,0"
+                                     Background="{DynamicResource Vigil.Border}"
+                                     Foreground="{Binding Usage.FiveHour.ColorKey, Converter={StaticResource StatusBrush}}" />
+
+                        <!-- 7-day -->
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="7일" VerticalAlignment="Center"
+                                       FontSize="11.5" Foreground="{DynamicResource Vigil.TextMuted}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Usage.SevenDay.ResetsInText}"
+                                       VerticalAlignment="Center" HorizontalAlignment="Right" Margin="10,0,10,0"
+                                       FontSize="10.5" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource Vigil.Faint}" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="남은 " FontSize="11.5"
+                                           Foreground="{DynamicResource Vigil.TextMuted}" />
+                                <TextBlock Text="{Binding Usage.SevenDay.RemainingText}"
+                                           FontFamily="Cascadia Code, Consolas" FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{Binding Usage.SevenDay.ColorKey, Converter={StaticResource StatusBrush}}" />
+                            </StackPanel>
+                        </Grid>
+                        <ProgressBar Template="{StaticResource FlatBar}" Minimum="0" Maximum="1"
+                                     Value="{Binding Usage.SevenDay.BarFraction, Mode=OneWay}"
+                                     Height="5" Margin="0,4,0,0"
+                                     Background="{DynamicResource Vigil.Border}"
+                                     Foreground="{Binding Usage.SevenDay.ColorKey, Converter={StaticResource StatusBrush}}" />
+                    </StackPanel>
+                </Border>
 
                 <!-- Footer -->
                 <Border DockPanel.Dock="Bottom" Height="34"
@@ -208,11 +287,17 @@
 
         <!-- Rail (right), always visible -->
         <Border x:Name="Rail" Grid.Column="1" Background="{DynamicResource Vigil.Surface}"
-                BorderBrush="{DynamicResource Vigil.Border}" BorderThickness="1,0,0,0"
-                MouseEnter="Rail_MouseEnter">
+                BorderBrush="{DynamicResource Vigil.Border}" BorderThickness="1,0,0,0">
             <DockPanel LastChildFill="True">
+                <!-- expand / collapse toggle -->
+                <Button x:Name="ToggleBtn" DockPanel.Dock="Top" Content="&#x2039;"
+                        Width="34" Height="30" Margin="0,8,0,2" HorizontalAlignment="Center"
+                        Background="Transparent" BorderThickness="0" Cursor="Hand"
+                        Foreground="{DynamicResource Vigil.TextMuted}" FontSize="18"
+                        ToolTip="펼치기 / 접기 (Toggle)" Click="ToggleBtn_Click" />
+
                 <!-- waiting badge -->
-                <Border DockPanel.Dock="Top" Width="22" Height="22" Margin="0,10,0,4"
+                <Border DockPanel.Dock="Top" Width="22" Height="22" Margin="0,2,0,4"
                         CornerRadius="11" Background="{DynamicResource Vigil.Accent}"
                         HorizontalAlignment="Center"
                         Visibility="{Binding HasWaiting, Converter={StaticResource BoolVis}}">
@@ -227,6 +312,34 @@
                         Background="Transparent" BorderThickness="0" Cursor="Hand"
                         Foreground="{DynamicResource Vigil.Faint}" FontSize="12"
                         ToolTip="종료 / Exit" Click="CloseBtn_Click" />
+
+                <!-- 5h / 7d budget mini-gauges -->
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,2"
+                            Visibility="{Binding Usage.HasData, Converter={StaticResource BoolVis}}">
+                    <TextBlock Text="5h" FontSize="8.5" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource Vigil.Faint}" />
+                    <ProgressBar Template="{StaticResource FlatBar}" Minimum="0" Maximum="1"
+                                 Value="{Binding Usage.FiveHour.BarFraction, Mode=OneWay}"
+                                 Width="38" Height="3" Margin="0,1,0,0" HorizontalAlignment="Center"
+                                 Background="{DynamicResource Vigil.Border}"
+                                 Foreground="{Binding Usage.FiveHour.ColorKey, Converter={StaticResource StatusBrush}}" />
+                    <TextBlock Text="{Binding Usage.FiveHour.RemainingText}" FontSize="9"
+                               HorizontalAlignment="Center" Margin="0,0,0,5"
+                               FontFamily="Cascadia Code, Consolas"
+                               Foreground="{DynamicResource Vigil.TextMuted}" />
+
+                    <TextBlock Text="7d" FontSize="8.5" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource Vigil.Faint}" />
+                    <ProgressBar Template="{StaticResource FlatBar}" Minimum="0" Maximum="1"
+                                 Value="{Binding Usage.SevenDay.BarFraction, Mode=OneWay}"
+                                 Width="38" Height="3" Margin="0,1,0,0" HorizontalAlignment="Center"
+                                 Background="{DynamicResource Vigil.Border}"
+                                 Foreground="{Binding Usage.SevenDay.ColorKey, Converter={StaticResource StatusBrush}}" />
+                    <TextBlock Text="{Binding Usage.SevenDay.RemainingText}" FontSize="9"
+                               HorizontalAlignment="Center" Margin="0,0,0,2"
+                               FontFamily="Cascadia Code, Consolas"
+                               Foreground="{DynamicResource Vigil.TextMuted}" />
+                </StackPanel>
 
                 <!-- session pips -->
                 <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">

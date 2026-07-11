@@ -26,6 +26,8 @@ internal static class Program
 
     private static void Run(string[] args)
     {
+        if (Array.IndexOf(args, "--statusline") >= 0) { RunStatusline(); return; }
+
         string ev = ParseEvent(args);
 
         string root = Path.Combine(
@@ -81,22 +83,88 @@ internal static class Program
         return "";
     }
 
+    /// <summary>
+    /// Statusline path: parse the statusline JSON (session context + account rate limits) and
+    /// spool it to <c>%LOCALAPPDATA%\Vigil\usage\&lt;id&gt;.json</c>. Same invariants as the hook path
+    /// (no stdout/stderr, always exits 0). Runs the ancestor walk NOT needed here.
+    /// </summary>
+    private static void RunStatusline()
+    {
+        StatuslineInput? input = ReadStatuslineInput();
+        if (input is null) return;
+
+        string sessionId = input.SessionId
+            ?? Environment.GetEnvironmentVariable("CLAUDE_CODE_SESSION_ID")
+            ?? "";
+        string fileKey = sessionId.Length > 0 ? sessionId : "_account";
+
+        var outObj = new UsageOut
+        {
+            SessionId = sessionId.Length > 0 ? sessionId : null,
+            Ts = DateTime.UtcNow.ToString("o"),
+            Context = input.ContextWindow is { } cw ? new UsageContextOut
+            {
+                UsedPercentage = cw.UsedPercentage,
+                TotalInputTokens = cw.TotalInputTokens,
+                TotalOutputTokens = cw.TotalOutputTokens,
+                ContextWindowSize = cw.ContextWindowSize,
+            } : null,
+            FiveHour = ToWindow(input.RateLimits?.FiveHour),
+            SevenDay = ToWindow(input.RateLimits?.SevenDay),
+        };
+
+        // Nothing usable from this render — don't churn the file.
+        if (outObj.Context?.UsedPercentage is null && outObj.FiveHour is null && outObj.SevenDay is null)
+            return;
+
+        string dir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vigil", "usage");
+        Directory.CreateDirectory(dir);
+
+        string json = JsonSerializer.Serialize(outObj, BeaconJsonContext.Default.UsageOut);
+        string target = Path.Combine(dir, fileKey + ".json");
+        string tmp = target + ".tmp";
+        File.WriteAllText(tmp, json, new UTF8Encoding(false));
+        File.Move(tmp, target, overwrite: true);
+    }
+
+    private static UsageWindowOut? ToWindow(SlRateWindow? w) =>
+        w?.UsedPercentage is null ? null
+            : new UsageWindowOut { UsedPercentage = w.UsedPercentage, ResetsAt = w.ResetsAt };
+
     private static HookInput? ReadInput()
+    {
+        byte[] bytes = ReadStdinBytes();
+        if (bytes.Length == 0) return null;
+        try { return JsonSerializer.Deserialize(StripBom(bytes), BeaconJsonContext.Default.HookInput); }
+        catch { return null; }
+    }
+
+    private static StatuslineInput? ReadStatuslineInput()
+    {
+        byte[] bytes = ReadStdinBytes();
+        if (bytes.Length == 0) return null;
+        try { return JsonSerializer.Deserialize(StripBom(bytes), BeaconJsonContext.Default.StatuslineInput); }
+        catch { return null; }
+    }
+
+    private static byte[] ReadStdinBytes()
     {
         try
         {
             using var stdin = Console.OpenStandardInput();
             using var mem = new MemoryStream();
             stdin.CopyTo(mem);
-            byte[] bytes = mem.ToArray();
-            if (bytes.Length == 0) return null;
-
-            // strip a UTF-8 BOM if present
-            int start = (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) ? 3 : 0;
-            var span = new ReadOnlySpan<byte>(bytes, start, bytes.Length - start);
-            return JsonSerializer.Deserialize(span, BeaconJsonContext.Default.HookInput);
+            return mem.ToArray();
         }
-        catch { return null; }
+        catch { return Array.Empty<byte>(); }
+    }
+
+    /// <summary>Strip a leading UTF-8 BOM if present.</summary>
+    private static ReadOnlySpan<byte> StripBom(byte[] bytes)
+    {
+        int start = (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) ? 3 : 0;
+        return new ReadOnlySpan<byte>(bytes, start, bytes.Length - start);
     }
 
     private static string MapStatus(string ev, string? notificationType) => ev switch

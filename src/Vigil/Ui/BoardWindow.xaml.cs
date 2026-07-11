@@ -25,11 +25,15 @@ public partial class BoardWindow : Window
     private static readonly string SpoolDir =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vigil", "sessions");
 
+    private static readonly string UsageDir =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vigil", "usage");
+
     private static readonly TimeSpan DeadGrace = TimeSpan.FromSeconds(15);
 
     private readonly ThemeService _theme;
     private readonly BoardViewModel _vm = new();
     private readonly SpoolWatcher _watcher;
+    private readonly UsageWatcher _usage;
     private readonly DispatcherTimer _tick;
     private readonly DispatcherTimer _sweep;
     private readonly DispatcherTimer _transcript;
@@ -38,6 +42,7 @@ public partial class BoardWindow : Window
     private readonly double _flyoutDip;
     private IntPtr _hwnd;
     private bool _expanded;
+    private bool _pinned;
     private int _outsideTicks;
     private int _lastWaiting;
     private DateTime _peekUntilUtc = DateTime.MinValue;
@@ -60,6 +65,9 @@ public partial class BoardWindow : Window
         _watcher = new SpoolWatcher(SpoolDir);
         _watcher.Changed += OnSpoolChanged;
 
+        _usage = new UsageWatcher(UsageDir);
+        _usage.Changed += OnUsageChanged;
+
         _tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _tick.Tick += (_, _) => _vm.TickElapsed();
 
@@ -78,6 +86,7 @@ public partial class BoardWindow : Window
         {
             _hwnd = new WindowInteropHelper(this).Handle;
             _watcher.Start();
+            _usage.Start();
             _tick.Start();
             _sweep.Start();
             _transcript.Start();
@@ -89,12 +98,19 @@ public partial class BoardWindow : Window
             _transcript.Stop();
             _hover.Stop();
             _watcher.Dispose();
+            _usage.Dispose();
         };
     }
 
     // ---- expand / collapse ----
+    // The flyout opens only on an explicit toggle click (pinned open) or a brief auto-peek. Hover
+    // no longer expands. A pinned flyout ignores the cursor-out auto-collapse; a peek does not.
 
-    private void Rail_MouseEnter(object sender, RoutedEventArgs e) => Expand();
+    private void ToggleBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_expanded) { Collapse(); }
+        else { _pinned = true; Expand(); }
+    }
 
     private void Expand()
     {
@@ -102,18 +118,25 @@ public partial class BoardWindow : Window
         {
             _expanded = true;
             AnimateSlide(0);
+            UpdateToggleGlyph();
         }
         _outsideTicks = 0;
-        if (!_hover.IsEnabled) _hover.Start();
+        if (!_pinned && !_hover.IsEnabled) _hover.Start();   // only peeks need the collapse poll
     }
 
     private void Collapse()
     {
         if (!_expanded) return;
         _expanded = false;
+        _pinned = false;
         _hover.Stop();
         AnimateSlide(_flyoutDip);
+        UpdateToggleGlyph();
     }
+
+    /// <summary>Rail toggle shows ‹ when collapsed (opens leftward) and › when expanded (closes).</summary>
+    private void UpdateToggleGlyph() =>
+        ToggleBtn.Content = _expanded ? "›" : "‹";
 
     private void AnimateSlide(double toX)
     {
@@ -133,7 +156,7 @@ public partial class BoardWindow : Window
     /// <summary>Collapse once the cursor has left the panel, unless an auto-peek is still holding it open.</summary>
     private void HoverPoll()
     {
-        if (!_expanded) { _hover.Stop(); return; }
+        if (!_expanded || _pinned) { _hover.Stop(); return; }
 
         bool inside = Native.GetCursorPos(out var p)
                       && Native.GetWindowRect(_hwnd, out var r)
@@ -165,6 +188,12 @@ public partial class BoardWindow : Window
     {
         var snapshot = _watcher.Snapshot();
         Dispatcher.BeginInvoke(() => _vm.Reconcile(snapshot));
+    }
+
+    private void OnUsageChanged()
+    {
+        var snapshot = _usage.Snapshot();
+        Dispatcher.BeginInvoke(() => _vm.ReconcileUsage(snapshot));
     }
 
     private void SweepLiveness()
