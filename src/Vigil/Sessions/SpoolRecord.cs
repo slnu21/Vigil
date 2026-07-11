@@ -17,4 +17,8 @@ public sealed class SpoolRecord
     public string? Message { get; set; }
     public string? ToolName { get; set; }
     public string? ToolDetail { get; set; }
+
+    /// <summary>Owning claude.exe PID and its creation FILETIME (as a string), for liveness.</summary>
+    public int? ClaudePid { get; set; }
+    public string? ClaudeStartedAt { get; set; }
 }

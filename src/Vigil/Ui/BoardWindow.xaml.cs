@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -23,6 +24,10 @@ public partial class BoardWindow : Window
     private readonly BoardViewModel _vm = new();
     private readonly SpoolWatcher _watcher;
     private readonly DispatcherTimer _tick;
+    private readonly DispatcherTimer _sweep;
+
+    /// <summary>How long a dead session's card lingers before it is reaped.</summary>
+    private static readonly TimeSpan DeadGrace = TimeSpan.FromSeconds(15);
 
     /// <summary>Set by <see cref="App"/> before the window is shown; backs the ⚙ monitor picker.</summary>
     internal DockController? Dock { get; set; }
@@ -39,14 +44,19 @@ public partial class BoardWindow : Window
         _tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _tick.Tick += (_, _) => _vm.TickElapsed();
 
+        _sweep = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+        _sweep.Tick += (_, _) => SweepLiveness();
+
         Loaded += (_, _) =>
         {
             _watcher.Start();
             _tick.Start();
+            _sweep.Start();
         };
         Closed += (_, _) =>
         {
             _tick.Stop();
+            _sweep.Stop();
             _watcher.Dispose();
         };
     }
@@ -56,6 +66,41 @@ public partial class BoardWindow : Window
         // FileSystemWatcher/rescan fire off the UI thread; marshal the reconcile.
         var snapshot = _watcher.Snapshot();
         Dispatcher.BeginInvoke(() => _vm.Reconcile(snapshot));
+    }
+
+    /// <summary>
+    /// Reap sessions whose owning claude.exe has exited without a clean SessionEnd (terminal
+    /// force-closed). Mark dead first so the card shows the state, then remove after a grace.
+    /// </summary>
+    private void SweepLiveness()
+    {
+        var now = DateTimeOffset.UtcNow;
+        bool changed = false;
+        var reap = new List<string>();
+
+        foreach (var s in _vm.Sessions)
+        {
+            if (s.ClaudePid is not int pid) continue;   // legacy spool without a PID: can't verify
+            if (Liveness.IsOwnerAlive(pid, s.ClaudeStartedAt)) continue;
+
+            if (s.Status != SessionStatus.Dead)
+            {
+                s.MarkDead();
+                changed = true;
+            }
+            else if (now - s.StatusSince > DeadGrace)
+            {
+                reap.Add(s.SessionId);
+            }
+        }
+
+        foreach (var id in reap)
+        {
+            try { File.Delete(Path.Combine(SpoolDir, id + ".json")); } catch { /* best effort */ }
+            changed = true;
+        }
+
+        if (changed) _vm.Reconcile(_watcher.Snapshot());
     }
 
     private void CloseBtn_Click(object sender, RoutedEventArgs e) => Close();

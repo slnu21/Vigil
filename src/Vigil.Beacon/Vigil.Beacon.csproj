@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>beacon</AssemblyName>
+    <RootNamespace>Vigil.Beacon</RootNamespace>
+    <PlatformTarget>x64</PlatformTarget>
+    <InvariantGlobalization>true</InvariantGlobalization>
+
+    <!-- NativeAOT needs the MSVC toolchain, which isn't resolvable here (vswhere/link.exe).
+         Fallback: framework-dependent single file. The .NET 8 runtime is present, so this is a
+         tiny (sub-MB) exe with ~60ms cold start. Publish command is in CLAUDE.md. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+  </PropertyGroup>
+
+</Project>

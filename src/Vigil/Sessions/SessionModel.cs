@@ -45,6 +45,10 @@ public sealed class SessionModel : INotifyPropertyChanged
     public string? TranscriptPath { get; private set; }
     public string? Message { get; private set; }
 
+    // ---- liveness (owning claude.exe) ----
+    public int? ClaudePid { get; private set; }
+    public string? ClaudeStartedAt { get; private set; }
+
     // ---- Phase 5 (transcript tail) fills these; null-safe for now ----
     private string? _title;
     public string? Title { get => _title; set { if (Set(ref _title, value)) Raise(nameof(HasTitle)); } }
@@ -78,9 +82,14 @@ public sealed class SessionModel : INotifyPropertyChanged
     /// <summary>Apply the latest spool record. Only bumps StatusSince when the status actually changes.</summary>
     public void Apply(SpoolRecord r)
     {
+        // Dead is terminal: the owner process is gone, so a stale spool must not resurrect it.
+        if (Status == SessionStatus.Dead) return;
+
         var newStatus = SessionStatusInfo.Parse(r.Status);
         var since = r.StatusSince ?? DateTimeOffset.UtcNow;
 
+        ClaudePid = r.ClaudePid;
+        ClaudeStartedAt = r.ClaudeStartedAt;
         Cwd = r.Cwd;
         TranscriptPath = r.TranscriptPath;
         Message = r.Message;
