@@ -2,7 +2,7 @@
 
   <!-- Single source of truth for version and shared metadata (slnu21 convention). -->
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <Version>0.3.0</Version>
     <Authors>slnu21 (SlnU)</Authors>
     <Company>SlnU</Company>
     <Product>Vigil</Product>
