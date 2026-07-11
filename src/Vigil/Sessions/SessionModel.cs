@@ -56,6 +56,29 @@ public sealed class SessionModel : INotifyPropertyChanged
     private string? _branch;
     public string? Branch { get => _branch; set { if (Set(ref _branch, value)) Raise(nameof(MetaLine)); } }
 
+    // ---- context usage (from transcript tail) ----
+    private double? _ctxFraction;
+    public double? CtxFraction
+    {
+        get => _ctxFraction;
+        private set { if (Set(ref _ctxFraction, value)) { Raise(nameof(HasCtx)); Raise(nameof(CtxPercentText)); } }
+    }
+
+    public bool HasCtx => CtxFraction is not null;
+    public string CtxPercentText => CtxFraction is double f ? $"{(int)Math.Round(f * 100)}%" : "";
+
+    /// <summary>File mtime of the last transcript read, so we only re-parse on change.</summary>
+    public DateTime LastTranscriptMtime { get; private set; } = DateTime.MinValue;
+
+    /// <summary>Apply a transcript tail read (title/branch/ctx). Called on the UI thread.</summary>
+    public void ApplyTranscript(TranscriptInfo info, DateTime mtime)
+    {
+        LastTranscriptMtime = mtime;
+        if (!string.IsNullOrWhiteSpace(info.Title)) Title = info.Title;
+        if (!string.IsNullOrWhiteSpace(info.Branch)) Branch = info.Branch;
+        if (info.CtxFraction is not null) CtxFraction = info.CtxFraction;
+    }
+
     // ---- derived display ----
     public string StatusLabel => SessionStatusInfo.Label(Status);
     public string StatusKey => SessionStatusInfo.ColorKey(Status);

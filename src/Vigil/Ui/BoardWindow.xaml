@@ -18,6 +18,17 @@
         <local:InverseBoolToVisibilityConverter x:Key="InvBoolVis" />
         <sc:BooleanToVisibilityConverter x:Key="BoolVis" />
 
+        <!-- Flat, thin progress bar for the context meter -->
+        <ControlTemplate x:Key="FlatBar" TargetType="ProgressBar">
+            <Border Background="{TemplateBinding Background}" CornerRadius="2">
+                <Grid>
+                    <Border x:Name="PART_Track" />
+                    <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="2"
+                            Background="{TemplateBinding Foreground}" />
+                </Grid>
+            </Border>
+        </ControlTemplate>
+
         <CollectionViewSource x:Key="SortedSessions" Source="{Binding Sessions}" IsLiveSortingRequested="True">
             <CollectionViewSource.SortDescriptions>
                 <cm:SortDescription PropertyName="SortRank" Direction="Ascending" />
@@ -72,6 +83,25 @@
                                            Foreground="{DynamicResource Vigil.TextMuted}" />
                             </StackPanel>
                         </Border>
+
+                        <!-- Context meter -->
+                        <Grid Margin="0,11,0,0" Visibility="{Binding HasCtx, Converter={StaticResource BoolVis}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="CTX" VerticalAlignment="Center"
+                                       FontSize="10.5" Foreground="{DynamicResource Vigil.Faint}" />
+                            <ProgressBar Grid.Column="1" Template="{StaticResource FlatBar}"
+                                         Minimum="0" Maximum="1" Value="{Binding CtxFraction, Mode=OneWay}"
+                                         Height="4" Margin="9,0" VerticalAlignment="Center"
+                                         Background="{DynamicResource Vigil.Border}"
+                                         Foreground="{DynamicResource Vigil.Accent}" />
+                            <TextBlock Grid.Column="2" Text="{Binding CtxPercentText}" VerticalAlignment="Center"
+                                       FontFamily="Cascadia Code, Consolas" FontSize="11.5"
+                                       Foreground="{DynamicResource Vigil.TextMuted}" />
+                        </Grid>
                     </StackPanel>
                 </Grid>
             </Border>

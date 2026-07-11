@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -25,6 +27,7 @@ public partial class BoardWindow : Window
     private readonly SpoolWatcher _watcher;
     private readonly DispatcherTimer _tick;
     private readonly DispatcherTimer _sweep;
+    private readonly DispatcherTimer _transcript;
 
     /// <summary>How long a dead session's card lingers before it is reaped.</summary>
     private static readonly TimeSpan DeadGrace = TimeSpan.FromSeconds(15);
@@ -47,16 +50,21 @@ public partial class BoardWindow : Window
         _sweep = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
         _sweep.Tick += (_, _) => SweepLiveness();
 
+        _transcript = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        _transcript.Tick += (_, _) => RefreshTranscripts();
+
         Loaded += (_, _) =>
         {
             _watcher.Start();
             _tick.Start();
             _sweep.Start();
+            _transcript.Start();
         };
         Closed += (_, _) =>
         {
             _tick.Stop();
             _sweep.Stop();
+            _transcript.Stop();
             _watcher.Dispose();
         };
     }
@@ -101,6 +109,36 @@ public partial class BoardWindow : Window
         }
 
         if (changed) _vm.Reconcile(_watcher.Snapshot());
+    }
+
+    /// <summary>
+    /// Read each session's transcript tail off the UI thread (parsing can touch a large file),
+    /// throttled so a file is only re-parsed when its mtime changed, then marshal the updates.
+    /// </summary>
+    private void RefreshTranscripts()
+    {
+        var items = _vm.Sessions
+            .Where(s => !string.IsNullOrEmpty(s.TranscriptPath))
+            .Select(s => (Model: s, Path: s.TranscriptPath!, s.LastTranscriptMtime))
+            .ToList();
+        if (items.Count == 0) return;
+
+        Task.Run(() =>
+        {
+            foreach (var (model, path, lastMtime) in items)
+            {
+                try
+                {
+                    var mtime = File.GetLastWriteTimeUtc(path);
+                    if (mtime <= lastMtime) continue;
+
+                    var info = TranscriptReader.Read(path);
+                    if (info is TranscriptInfo ti)
+                        Dispatcher.BeginInvoke(() => model.ApplyTranscript(ti, mtime));
+                }
+                catch { /* skip this file this round */ }
+            }
+        });
     }
 
     private void CloseBtn_Click(object sender, RoutedEventArgs e) => Close();
