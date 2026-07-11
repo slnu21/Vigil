@@ -39,11 +39,11 @@ public partial class App : Application
 
         var s = _settings.Current;
         _board = new BoardWindow(_theme);
-        _board.SourceInitialized += (_, _) =>
-        {
-            _appBar = new AppBarHost(_board, s.WidthDip, s.MinWidthPx, s.MaxWidthPx);
-            _appBar.Attach();
-        };
+        _appBar = new AppBarHost(_board,
+            () => MonitorLayout.Resolve(_settings.Current.TargetMonitorDevice),
+            s.WidthDip, s.MinWidthPx, s.MaxWidthPx);
+        _board.Dock = new DockController(_settings, _appBar);
+        _board.SourceInitialized += (_, _) => _appBar!.Attach();
         _board.Show();
     }
 

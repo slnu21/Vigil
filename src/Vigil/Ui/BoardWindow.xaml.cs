@@ -1,7 +1,9 @@
 using System;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
+using Vigil.Infrastructure;
 using Vigil.Sessions;
 using Vigil.Theme;
 
@@ -21,6 +23,9 @@ public partial class BoardWindow : Window
     private readonly BoardViewModel _vm = new();
     private readonly SpoolWatcher _watcher;
     private readonly DispatcherTimer _tick;
+
+    /// <summary>Set by <see cref="App"/> before the window is shown; backs the ⚙ monitor picker.</summary>
+    internal DockController? Dock { get; set; }
 
     public BoardWindow(ThemeService theme)
     {
@@ -54,4 +59,20 @@ public partial class BoardWindow : Window
     }
 
     private void CloseBtn_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void GearBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (Dock is null) return;
+
+        var menu = new ContextMenu { PlacementTarget = GearBtn, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var choice in Dock.Choices())
+        {
+            var item = new MenuItem { Header = choice.Label, IsChecked = choice.IsCurrent, IsCheckable = true };
+            string device = choice.DeviceName;
+            item.Click += (_, _) => Dock.Select(device);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
 }
+

@@ -15,9 +15,10 @@ namespace Vigil.Infrastructure;
 /// All AppBar geometry is in physical pixels / virtual-screen coordinates — never WPF DIPs,
 /// which vary per-monitor under PerMonitorV2. Position the window only via SetWindowPos.
 /// </summary>
-public sealed class AppBarHost : IDisposable
+internal sealed class AppBarHost : IDisposable
 {
     private readonly Window _window;
+    private readonly Func<MonitorInfo> _targetProvider;
     private readonly double _widthDip;
     private readonly int _minWidthPx;
     private readonly int _maxWidthPx;
@@ -29,9 +30,15 @@ public sealed class AppBarHost : IDisposable
 
     public event Action<string>? Log;
 
-    public AppBarHost(Window window, double widthDip = 360, int minWidthPx = 300, int maxWidthPx = 420)
+    /// <param name="targetProvider">
+    /// Resolves the monitor to dock to, evaluated on every redock so a monitor change takes
+    /// effect immediately.
+    /// </param>
+    public AppBarHost(Window window, Func<MonitorInfo> targetProvider,
+        double widthDip = 360, int minWidthPx = 300, int maxWidthPx = 420)
     {
         _window = window ?? throw new ArgumentNullException(nameof(window));
+        _targetProvider = targetProvider ?? throw new ArgumentNullException(nameof(targetProvider));
         _widthDip = widthDip;
         _minWidthPx = minWidthPx;
         _maxWidthPx = maxWidthPx;
@@ -69,7 +76,7 @@ public sealed class AppBarHost : IDisposable
         _docking = true;
         try
         {
-            MonitorInfo mon = MonitorLayout.RightmostOuter();
+            MonitorInfo mon = _targetProvider();
             int widthPx = ClampWidth(mon.Dpi);
 
             var abd = NewAbd();
