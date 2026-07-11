@@ -40,6 +40,16 @@ public static class SessionStatusInfo
     public static bool NeedsUser(SessionStatus s) =>
         s is SessionStatus.AwaitingPermission or SessionStatus.AwaitingInput;
 
+    /// <summary>Sprite clip name for this status (see each animal's manifest).</summary>
+    public static string ClipName(SessionStatus s) => s switch
+    {
+        SessionStatus.Working => "working",
+        SessionStatus.Idle => "idle",
+        SessionStatus.AwaitingPermission or SessionStatus.AwaitingInput => "waiting",
+        SessionStatus.Dead => "dead",
+        _ => "idle",
+    };
+
     /// <summary>"4:12" / "1:05:22" style elapsed formatting.</summary>
     public static string Elapsed(TimeSpan t)
     {

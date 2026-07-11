@@ -19,9 +19,13 @@ internal sealed class AppBarHost : IDisposable
 {
     private readonly Window _window;
     private readonly Func<MonitorInfo> _targetProvider;
-    private readonly double _widthDip;
-    private readonly double _minWidthDip;
-    private readonly double _maxWidthDip;
+
+    /// <summary>Reserved work-area thickness (the always-visible rail).</summary>
+    private readonly double _reserveWidthDip;
+
+    /// <summary>Actual window width — wider than the reservation so the flyout overlays to the
+    /// left without reserving space. Only <see cref="_reserveWidthDip"/> is handed to the shell.</summary>
+    private readonly double _windowWidthDip;
 
     private IntPtr _hwnd;
     private bool _registered;
@@ -34,14 +38,15 @@ internal sealed class AppBarHost : IDisposable
     /// Resolves the monitor to dock to, evaluated on every redock so a monitor change takes
     /// effect immediately.
     /// </param>
+    /// <param name="reserveWidthDip">Rail thickness reserved from the work area.</param>
+    /// <param name="windowWidthDip">Full window width (rail + collapsed flyout region).</param>
     public AppBarHost(Window window, Func<MonitorInfo> targetProvider,
-        double widthDip = 360, double minWidthDip = 300, double maxWidthDip = 460)
+        double reserveWidthDip = 56, double windowWidthDip = 376)
     {
         _window = window ?? throw new ArgumentNullException(nameof(window));
         _targetProvider = targetProvider ?? throw new ArgumentNullException(nameof(targetProvider));
-        _widthDip = widthDip;
-        _minWidthDip = minWidthDip;
-        _maxWidthDip = maxWidthDip;
+        _reserveWidthDip = reserveWidthDip;
+        _windowWidthDip = Math.Max(windowWidthDip, reserveWidthDip);
     }
 
     /// <summary>Call from the window's <see cref="Window.SourceInitialized"/>.</summary>
@@ -77,41 +82,47 @@ internal sealed class AppBarHost : IDisposable
         try
         {
             MonitorInfo mon = _targetProvider();
-            int widthPx = ClampWidth(mon.Dpi);
+            int railPx = Scale(_reserveWidthDip, mon.Dpi);
+            int winPx = Scale(_windowWidthDip, mon.Dpi);
 
+            // Reserve only the rail from the work area.
             var abd = NewAbd();
             abd.uEdge = Native.ABE_RIGHT;
             abd.rc = new Native.RECT
             {
-                Left = mon.Bounds.Right - widthPx,
+                Left = mon.Bounds.Right - railPx,
                 Top = mon.Bounds.Top,
                 Right = mon.Bounds.Right,
                 Bottom = mon.Bounds.Bottom,
             };
 
             Native.SHAppBarMessage(Native.ABM_QUERYPOS, ref abd);
-            abd.rc.Left = abd.rc.Right - widthPx;   // re-impose thickness
+            abd.rc.Left = abd.rc.Right - railPx;   // re-impose rail thickness
             Native.SHAppBarMessage(Native.ABM_SETPOS, ref abd);
 
-            if (!force && Native.GetWindowRect(_hwnd, out var cur) && RectEq(cur, abd.rc))
+            // Position the (wider) window: right edge on the reserved rail's right edge, extending
+            // left over the work area. The extra width beyond the rail is a transparent overlay
+            // region that the flyout animates into — it is NOT reserved.
+            int winLeft = abd.rc.Right - winPx;
+            int winTop = abd.rc.Top;
+            int winHeight = abd.rc.Height;
+
+            if (!force && Native.GetWindowRect(_hwnd, out var cur)
+                && cur.Left == winLeft && cur.Top == winTop
+                && cur.Width == winPx && cur.Height == winHeight)
                 return;   // no change: swallow the self-induced WM_SETTINGCHANGE
 
             Native.SetWindowPos(_hwnd, IntPtr.Zero,
-                abd.rc.Left, abd.rc.Top, abd.rc.Width, abd.rc.Height,
+                winLeft, winTop, winPx, winHeight,
                 Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
 
-            Log?.Invoke($"Redock dpi={mon.Dpi} widthPx={widthPx} rc={abd.rc}");
+            Log?.Invoke($"Redock dpi={mon.Dpi} railPx={railPx} winPx={winPx} rail={abd.rc}");
         }
         finally { _docking = false; }
     }
 
-    private int ClampWidth(uint dpi)
-    {
-        // Clamp in DIPs so the panel keeps a consistent visual size, THEN scale to physical px
-        // for the target monitor's DPI. (Clamping physical px would shrink it on high-DPI.)
-        double dip = Math.Clamp(_widthDip, _minWidthDip, _maxWidthDip);
-        return (int)Math.Round(dip * dpi / 96.0);
-    }
+    /// <summary>DIP → physical px for the target monitor's DPI (consistent visual size across DPIs).</summary>
+    private static int Scale(double dip, uint dpi) => Math.Max(1, (int)Math.Round(dip * dpi / 96.0));
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
@@ -126,7 +137,9 @@ internal sealed class AppBarHost : IDisposable
                         handled = true;
                         break;
                     case Native.ABN_FULLSCREENAPP:
-                        // Non-topmost appbar: reserved space is irrelevant to a fullscreen app. No-op.
+                        // The rail is Topmost (so the flyout can overlay); drop it below a
+                        // fullscreen app (game/video) and restore when it closes.
+                        _window.Topmost = lParam == IntPtr.Zero;
                         handled = true;
                         break;
                 }

@@ -33,7 +33,7 @@ public sealed class SessionModel : INotifyPropertyChanged
     public string? Cwd
     {
         get => _cwd;
-        private set { if (Set(ref _cwd, value)) Raise(nameof(ProjectName)); }
+        private set { if (Set(ref _cwd, value)) { Raise(nameof(ProjectName)); Raise(nameof(Initial)); Raise(nameof(MetaLine)); } }
     }
 
     private string? _toolName;
@@ -90,6 +90,9 @@ public sealed class SessionModel : INotifyPropertyChanged
 
     public string ProjectName =>
         string.IsNullOrEmpty(Cwd) ? "?" : (Path.GetFileName(Cwd!.TrimEnd('\\', '/')) is { Length: > 0 } n ? n : Cwd!);
+
+    /// <summary>Single-letter rail badge (first char of the project name, uppercased).</summary>
+    public string Initial => ProjectName is { Length: > 0 } p ? p.Substring(0, 1).ToUpperInvariant() : "?";
 
     public string MetaLine => string.IsNullOrEmpty(Branch) ? ProjectName : $"{ProjectName} · {Branch}";
 
