@@ -34,10 +34,13 @@ public partial class BoardWindow : Window
     private readonly BoardViewModel _vm = new();
     private readonly SpoolWatcher _watcher;
     private readonly UsageWatcher _usage;
+    private readonly MemoStore _memo = new();
     private readonly DispatcherTimer _tick;
     private readonly DispatcherTimer _sweep;
     private readonly DispatcherTimer _transcript;
     private readonly DispatcherTimer _hover;
+    private readonly DispatcherTimer _memoSave;
+    private bool _memoReady;
 
     private readonly double _flyoutDip;
     private IntPtr _hwnd;
@@ -80,6 +83,9 @@ public partial class BoardWindow : Window
         _hover = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(90) };
         _hover.Tick += (_, _) => HoverPoll();
 
+        _memoSave = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _memoSave.Tick += (_, _) => { _memoSave.Stop(); _memo.Save(MemoBox.Text); };
+
         _vm.PropertyChanged += OnViewModelChanged;
 
         Loaded += (_, _) =>
@@ -90,6 +96,10 @@ public partial class BoardWindow : Window
             _tick.Start();
             _sweep.Start();
             _transcript.Start();
+
+            MemoBox.Text = _memo.Load();
+            MemoWatermark.Visibility = MemoBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            _memoReady = true;   // start honoring edits only after the initial load
         };
         Closed += (_, _) =>
         {
@@ -97,6 +107,8 @@ public partial class BoardWindow : Window
             _sweep.Stop();
             _transcript.Stop();
             _hover.Stop();
+            _memoSave.Stop();
+            if (_memoReady) _memo.Save(MemoBox.Text);   // flush any pending edit
             _watcher.Dispose();
             _usage.Dispose();
         };
@@ -254,6 +266,14 @@ public partial class BoardWindow : Window
     }
 
     // ---- controls ----
+
+    private void MemoBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        MemoWatermark.Visibility = MemoBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (!_memoReady) return;                 // ignore the initial load assignment
+        _memoSave.Stop();
+        _memoSave.Start();                       // debounce: save 1s after the last keystroke
+    }
 
     private void CloseBtn_Click(object sender, RoutedEventArgs e) => Close();
 
