@@ -8,8 +8,8 @@
         xmlns:sc="clr-namespace:System.Windows.Controls;assembly=PresentationFramework"
         Title="Vigil"
         WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
-        AllowsTransparency="False" Topmost="False"
-        Width="360" Height="600"
+        AllowsTransparency="True" Background="Transparent" Topmost="True"
+        Width="376" Height="600"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
         FontFamily="Segoe UI Variable Text, Segoe UI">
 
@@ -18,7 +18,6 @@
         <local:InverseBoolToVisibilityConverter x:Key="InvBoolVis" />
         <sc:BooleanToVisibilityConverter x:Key="BoolVis" />
 
-        <!-- Flat, thin progress bar for the context meter -->
         <ControlTemplate x:Key="FlatBar" TargetType="ProgressBar">
             <Border Background="{TemplateBinding Background}" CornerRadius="2">
                 <Grid>
@@ -40,7 +39,20 @@
             </CollectionViewSource.LiveSortingProperties>
         </CollectionViewSource>
 
-        <!-- One session card -->
+        <!-- Rail slot: a status-coloured chip with the project initial (a pixel pet replaces this in Phase C) -->
+        <DataTemplate x:Key="RailItemTemplate" DataType="{x:Type s:SessionModel}">
+            <Grid Height="46" ToolTip="{Binding MetaLine}">
+                <Border Width="34" Height="34" CornerRadius="8" VerticalAlignment="Center"
+                        HorizontalAlignment="Center"
+                        Background="{Binding StatusKey, Converter={StaticResource StatusBrush}}">
+                    <TextBlock Text="{Binding Initial}" Foreground="White"
+                               FontSize="14" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+            </Grid>
+        </DataTemplate>
+
+        <!-- Full session card (flyout) -->
         <DataTemplate x:Key="SessionCardTemplate" DataType="{x:Type s:SessionModel}">
             <Border BorderBrush="{DynamicResource Vigil.Border}" BorderThickness="0,0,0,1">
                 <Grid>
@@ -84,7 +96,6 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Context meter -->
                         <Grid Margin="0,11,0,0" Visibility="{Binding HasCtx, Converter={StaticResource BoolVis}}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -108,78 +119,114 @@
         </DataTemplate>
     </Window.Resources>
 
-    <Border Background="{DynamicResource Vigil.Surface}">
-        <DockPanel LastChildFill="True">
+    <Grid x:Name="RootGrid" Background="Transparent">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="FlyoutCol" Width="320" />
+            <ColumnDefinition x:Name="RailCol" Width="56" />
+        </Grid.ColumnDefinitions>
 
-            <!-- Header -->
-            <Grid DockPanel.Dock="Top" Height="46">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                    <Ellipse Width="9" Height="9" Stroke="{DynamicResource Vigil.Accent}" StrokeThickness="2" />
-                    <TextBlock Text="VIGIL" Margin="8,0,0,0" FontSize="13" FontWeight="SemiBold"
+        <!-- Flyout panel (left), slides in from behind the rail on hover -->
+        <Border x:Name="Flyout" Grid.Column="0" ClipToBounds="True"
+                Background="{DynamicResource Vigil.Surface}"
+                BorderBrush="{DynamicResource Vigil.Border}" BorderThickness="0,0,1,0">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="FlyoutSlide" X="320" />
+            </Border.RenderTransform>
+
+            <DockPanel LastChildFill="True">
+                <!-- Header -->
+                <Grid DockPanel.Dock="Top" Height="46">
+                    <TextBlock Text="VIGIL" VerticalAlignment="Center" Margin="16,0,0,0"
+                               FontSize="13" FontWeight="SemiBold"
                                Foreground="{DynamicResource Vigil.Text}" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,8,0">
-                    <Button x:Name="GearBtn" Content="&#x2699;" Width="34" Height="34"
-                            Background="Transparent" BorderThickness="0" Cursor="Hand"
-                            Foreground="{DynamicResource Vigil.Faint}" FontSize="14"
-                            ToolTip="모니터 선택 / Choose monitor" Click="GearBtn_Click" />
-                    <Button x:Name="CloseBtn" Content="&#x2715;" Width="34" Height="34"
-                            Background="Transparent" BorderThickness="0" Cursor="Hand"
-                            Foreground="{DynamicResource Vigil.Faint}" FontSize="13"
-                            ToolTip="종료 / Exit" Click="CloseBtn_Click" />
-                </StackPanel>
-            </Grid>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,8,0">
+                        <Button x:Name="GearBtn" Content="&#x2699;" Width="34" Height="34"
+                                Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                Foreground="{DynamicResource Vigil.Faint}" FontSize="14"
+                                ToolTip="모니터 선택 / Choose monitor" Click="GearBtn_Click" />
+                        <Button x:Name="CloseBtn" Content="&#x2715;" Width="34" Height="34"
+                                Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                Foreground="{DynamicResource Vigil.Faint}" FontSize="13"
+                                ToolTip="종료 / Exit" Click="CloseBtn_Click" />
+                    </StackPanel>
+                </Grid>
 
-            <!-- Footer -->
-            <Border DockPanel.Dock="Bottom" Height="34"
-                    BorderBrush="{DynamicResource Vigil.Border}" BorderThickness="0,1,0,0"
-                    Visibility="{Binding HasSessions, Converter={StaticResource BoolVis}}">
-                <TextBlock Text="{Binding FooterText}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                           FontSize="11" Foreground="{DynamicResource Vigil.Faint}" />
-            </Border>
+                <!-- Footer -->
+                <Border DockPanel.Dock="Bottom" Height="34"
+                        BorderBrush="{DynamicResource Vigil.Border}" BorderThickness="0,1,0,0"
+                        Visibility="{Binding HasSessions, Converter={StaticResource BoolVis}}">
+                    <TextBlock Text="{Binding FooterText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               FontSize="11" Foreground="{DynamicResource Vigil.Faint}" />
+                </Border>
 
-            <!-- Body -->
-            <Grid>
-                <DockPanel LastChildFill="True"
-                           Visibility="{Binding HasSessions, Converter={StaticResource BoolVis}}">
-                    <!-- Hero counter -->
-                    <Border DockPanel.Dock="Top" Padding="16,20,16,16"
-                            BorderBrush="{DynamicResource Vigil.Border}" BorderThickness="0,0,0,1">
-                        <Grid>
-                            <StackPanel Visibility="{Binding HasWaiting, Converter={StaticResource BoolVis}}">
-                                <TextBlock Text="{Binding WaitingCount}" HorizontalAlignment="Center"
-                                           FontSize="40" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource Vigil.Accent}" />
-                                <TextBlock Text="개가 당신을 기다리고 있습니다" HorizontalAlignment="Center"
-                                           Margin="0,6,0,0" FontSize="12.5"
-                                           Foreground="{DynamicResource Vigil.TextMuted}" />
-                            </StackPanel>
-                            <TextBlock x:Name="CalmHero" Text="대기 없음" HorizontalAlignment="Center"
-                                       FontSize="13" Foreground="{DynamicResource Vigil.TextMuted}"
-                                       Visibility="{Binding HasWaiting, Converter={StaticResource InvBoolVis}}" />
-                        </Grid>
-                    </Border>
+                <!-- Body -->
+                <Grid>
+                    <DockPanel LastChildFill="True"
+                               Visibility="{Binding HasSessions, Converter={StaticResource BoolVis}}">
+                        <Border DockPanel.Dock="Top" Padding="16,18,16,14"
+                                BorderBrush="{DynamicResource Vigil.Border}" BorderThickness="0,0,0,1">
+                            <Grid>
+                                <StackPanel Visibility="{Binding HasWaiting, Converter={StaticResource BoolVis}}">
+                                    <TextBlock Text="{Binding WaitingCount}" HorizontalAlignment="Center"
+                                               FontSize="36" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Vigil.Accent}" />
+                                    <TextBlock Text="개가 당신을 기다리고 있습니다" HorizontalAlignment="Center"
+                                               Margin="0,4,0,0" FontSize="12.5"
+                                               Foreground="{DynamicResource Vigil.TextMuted}" />
+                                </StackPanel>
+                                <TextBlock Text="대기 없음" HorizontalAlignment="Center"
+                                           FontSize="13" Foreground="{DynamicResource Vigil.TextMuted}"
+                                           Visibility="{Binding HasWaiting, Converter={StaticResource InvBoolVis}}" />
+                            </Grid>
+                        </Border>
 
-                    <!-- Card list -->
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <ItemsControl ItemsSource="{Binding Source={StaticResource SortedSessions}}"
-                                      ItemTemplate="{StaticResource SessionCardTemplate}" />
-                    </ScrollViewer>
-                </DockPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding Source={StaticResource SortedSessions}}"
+                                          ItemTemplate="{StaticResource SessionCardTemplate}" />
+                        </ScrollViewer>
+                    </DockPanel>
 
-                <!-- Empty state -->
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
-                            Visibility="{Binding HasSessions, Converter={StaticResource InvBoolVis}}"
-                            x:Name="EmptyState">
-                    <TextBlock Text="세션 없음" HorizontalAlignment="Center" FontSize="15"
-                               Foreground="{DynamicResource Vigil.TextMuted}" />
-                    <TextBlock Text="살아있는 Claude Code 세션이 여기 표시됩니다"
-                               HorizontalAlignment="Center" TextAlignment="Center" Margin="0,6,0,0"
-                               MaxWidth="240" TextWrapping="Wrap" FontSize="12"
-                               Foreground="{DynamicResource Vigil.Faint}" />
-                </StackPanel>
-            </Grid>
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
+                                Visibility="{Binding HasSessions, Converter={StaticResource InvBoolVis}}">
+                        <TextBlock Text="세션 없음" HorizontalAlignment="Center" FontSize="15"
+                                   Foreground="{DynamicResource Vigil.TextMuted}" />
+                        <TextBlock Text="살아있는 Claude Code 세션이 여기 표시됩니다"
+                                   HorizontalAlignment="Center" TextAlignment="Center" Margin="0,6,0,0"
+                                   MaxWidth="240" TextWrapping="Wrap" FontSize="12"
+                                   Foreground="{DynamicResource Vigil.Faint}" />
+                    </StackPanel>
+                </Grid>
+            </DockPanel>
+        </Border>
 
-        </DockPanel>
-    </Border>
+        <!-- Rail (right), always visible -->
+        <Border x:Name="Rail" Grid.Column="1" Background="{DynamicResource Vigil.Surface}"
+                BorderBrush="{DynamicResource Vigil.Border}" BorderThickness="1,0,0,0"
+                MouseEnter="Rail_MouseEnter">
+            <DockPanel LastChildFill="True">
+                <!-- waiting badge -->
+                <Border DockPanel.Dock="Top" Width="22" Height="22" Margin="0,10,0,4"
+                        CornerRadius="11" Background="{DynamicResource Vigil.Accent}"
+                        HorizontalAlignment="Center"
+                        Visibility="{Binding HasWaiting, Converter={StaticResource BoolVis}}">
+                    <TextBlock Text="{Binding WaitingCount}" Foreground="White"
+                               FontSize="12" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+
+                <!-- close (collapsed access) -->
+                <Button DockPanel.Dock="Bottom" Content="&#x2715;" Width="34" Height="30"
+                        Margin="0,4,0,8" HorizontalAlignment="Center"
+                        Background="Transparent" BorderThickness="0" Cursor="Hand"
+                        Foreground="{DynamicResource Vigil.Faint}" FontSize="12"
+                        ToolTip="종료 / Exit" Click="CloseBtn_Click" />
+
+                <!-- session pips -->
+                <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding Source={StaticResource SortedSessions}}"
+                                  ItemTemplate="{StaticResource RailItemTemplate}" />
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+    </Grid>
 </Window>

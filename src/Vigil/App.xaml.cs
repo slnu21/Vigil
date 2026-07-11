@@ -38,10 +38,10 @@ public partial class App : Application
         _theme.Changed += (_, _) => Dispatcher.Invoke(() => Palette.Apply(_theme!.IsLight));
 
         var s = _settings.Current;
-        _board = new BoardWindow(_theme);
+        _board = new BoardWindow(_theme, s.RailWidthDip, s.FlyoutWidthDip);
         _appBar = new AppBarHost(_board,
             () => MonitorLayout.Resolve(_settings.Current.TargetMonitorDevice),
-            s.WidthDip, s.MinWidthDip, s.MaxWidthDip);
+            s.RailWidthDip, s.RailWidthDip + s.FlyoutWidthDip);
         _board.Dock = new DockController(_settings, _appBar);
         _board.SourceInitialized += (_, _) => _appBar!.Attach();
         _board.Show();

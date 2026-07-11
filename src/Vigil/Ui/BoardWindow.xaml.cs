@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Vigil.Infrastructure;
 using Vigil.Sessions;
@@ -13,14 +16,16 @@ using Vigil.Theme;
 namespace Vigil.Ui;
 
 /// <summary>
-/// The docked dashboard panel. Reconciles session cards from the spool directory (live via
-/// <see cref="SpoolWatcher"/>) and ticks elapsed times once a second. Theme colours come from
-/// <see cref="Palette"/> via DynamicResource, so this code-behind only handles data + lifetime.
+/// The docked dashboard. A slim always-visible rail reserves the work area; hovering the rail
+/// slides the full card stack out as a left overlay (which reserves nothing, so windows don't
+/// reflow). A new session needing attention auto-peeks the flyout briefly.
 /// </summary>
 public partial class BoardWindow : Window
 {
     private static readonly string SpoolDir =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vigil", "sessions");
+
+    private static readonly TimeSpan DeadGrace = TimeSpan.FromSeconds(15);
 
     private readonly ThemeService _theme;
     private readonly BoardViewModel _vm = new();
@@ -28,18 +33,29 @@ public partial class BoardWindow : Window
     private readonly DispatcherTimer _tick;
     private readonly DispatcherTimer _sweep;
     private readonly DispatcherTimer _transcript;
+    private readonly DispatcherTimer _hover;
 
-    /// <summary>How long a dead session's card lingers before it is reaped.</summary>
-    private static readonly TimeSpan DeadGrace = TimeSpan.FromSeconds(15);
+    private readonly double _flyoutDip;
+    private IntPtr _hwnd;
+    private bool _expanded;
+    private int _outsideTicks;
+    private int _lastWaiting;
+    private DateTime _peekUntilUtc = DateTime.MinValue;
 
-    /// <summary>Set by <see cref="App"/> before the window is shown; backs the ⚙ monitor picker.</summary>
     internal DockController? Dock { get; set; }
 
-    public BoardWindow(ThemeService theme)
+    public BoardWindow(ThemeService theme, double railDip, double flyoutDip)
     {
         _theme = theme;
+        _flyoutDip = flyoutDip;
         InitializeComponent();
         DataContext = _vm;
+
+        RailCol.Width = new GridLength(railDip);
+        FlyoutCol.Width = new GridLength(flyoutDip);
+        Flyout.Width = flyoutDip;
+        FlyoutSlide.X = flyoutDip;   // start collapsed (tucked behind the rail)
+        Width = railDip + flyoutDip;
 
         _watcher = new SpoolWatcher(SpoolDir);
         _watcher.Changed += OnSpoolChanged;
@@ -53,8 +69,14 @@ public partial class BoardWindow : Window
         _transcript = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _transcript.Tick += (_, _) => RefreshTranscripts();
 
+        _hover = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(90) };
+        _hover.Tick += (_, _) => HoverPoll();
+
+        _vm.PropertyChanged += OnViewModelChanged;
+
         Loaded += (_, _) =>
         {
+            _hwnd = new WindowInteropHelper(this).Handle;
             _watcher.Start();
             _tick.Start();
             _sweep.Start();
@@ -65,40 +87,105 @@ public partial class BoardWindow : Window
             _tick.Stop();
             _sweep.Stop();
             _transcript.Stop();
+            _hover.Stop();
             _watcher.Dispose();
         };
     }
 
+    // ---- expand / collapse ----
+
+    private void Rail_MouseEnter(object sender, RoutedEventArgs e) => Expand();
+
+    private void Expand()
+    {
+        if (!_expanded)
+        {
+            _expanded = true;
+            AnimateSlide(0);
+        }
+        _outsideTicks = 0;
+        if (!_hover.IsEnabled) _hover.Start();
+    }
+
+    private void Collapse()
+    {
+        if (!_expanded) return;
+        _expanded = false;
+        _hover.Stop();
+        AnimateSlide(_flyoutDip);
+    }
+
+    private void AnimateSlide(double toX)
+    {
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            FlyoutSlide.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, null);
+            FlyoutSlide.X = toX;
+            return;
+        }
+        var anim = new DoubleAnimation(toX, TimeSpan.FromMilliseconds(180))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        FlyoutSlide.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, anim);
+    }
+
+    /// <summary>Collapse once the cursor has left the panel, unless an auto-peek is still holding it open.</summary>
+    private void HoverPoll()
+    {
+        if (!_expanded) { _hover.Stop(); return; }
+
+        bool inside = Native.GetCursorPos(out var p)
+                      && Native.GetWindowRect(_hwnd, out var r)
+                      && r.Contains(p.X, p.Y);
+        bool peeking = DateTime.UtcNow < _peekUntilUtc;
+
+        if (inside || peeking) { _outsideTicks = 0; return; }
+        if (++_outsideTicks * 90 >= 260) Collapse();
+    }
+
+    private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(BoardViewModel.WaitingCount)) return;
+        int w = _vm.WaitingCount;
+        if (w > _lastWaiting) Peek();   // a new session started needing me
+        _lastWaiting = w;
+    }
+
+    /// <summary>Briefly reveal the flyout when attention is newly needed.</summary>
+    private void Peek()
+    {
+        _peekUntilUtc = DateTime.UtcNow + TimeSpan.FromSeconds(4);
+        Expand();
+    }
+
+    // ---- data ----
+
     private void OnSpoolChanged()
     {
-        // FileSystemWatcher/rescan fire off the UI thread; marshal the reconcile.
         var snapshot = _watcher.Snapshot();
         Dispatcher.BeginInvoke(() => _vm.Reconcile(snapshot));
     }
 
-    /// <summary>
-    /// Reap sessions whose owning claude.exe has exited without a clean SessionEnd (terminal
-    /// force-closed). Mark dead first so the card shows the state, then remove after a grace.
-    /// </summary>
     private void SweepLiveness()
     {
         var now = DateTimeOffset.UtcNow;
         bool changed = false;
         var reap = new List<string>();
 
-        foreach (var s in _vm.Sessions)
+        foreach (var sModel in _vm.Sessions)
         {
-            if (s.ClaudePid is not int pid) continue;   // legacy spool without a PID: can't verify
-            if (Liveness.IsOwnerAlive(pid, s.ClaudeStartedAt)) continue;
+            if (sModel.ClaudePid is not int pid) continue;
+            if (Liveness.IsOwnerAlive(pid, sModel.ClaudeStartedAt)) continue;
 
-            if (s.Status != SessionStatus.Dead)
+            if (sModel.Status != SessionStatus.Dead)
             {
-                s.MarkDead();
+                sModel.MarkDead();
                 changed = true;
             }
-            else if (now - s.StatusSince > DeadGrace)
+            else if (now - sModel.StatusSince > DeadGrace)
             {
-                reap.Add(s.SessionId);
+                reap.Add(sModel.SessionId);
             }
         }
 
@@ -111,10 +198,6 @@ public partial class BoardWindow : Window
         if (changed) _vm.Reconcile(_watcher.Snapshot());
     }
 
-    /// <summary>
-    /// Read each session's transcript tail off the UI thread (parsing can touch a large file),
-    /// throttled so a file is only re-parsed when its mtime changed, then marshal the updates.
-    /// </summary>
     private void RefreshTranscripts()
     {
         var items = _vm.Sessions
@@ -141,13 +224,19 @@ public partial class BoardWindow : Window
         });
     }
 
+    // ---- controls ----
+
     private void CloseBtn_Click(object sender, RoutedEventArgs e) => Close();
 
     private void GearBtn_Click(object sender, RoutedEventArgs e)
     {
         if (Dock is null) return;
 
-        var menu = new ContextMenu { PlacementTarget = GearBtn, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        var menu = new ContextMenu
+        {
+            PlacementTarget = GearBtn,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+        };
         foreach (var choice in Dock.Choices())
         {
             var item = new MenuItem { Header = choice.Label, IsChecked = choice.IsCurrent, IsCheckable = true };
@@ -158,4 +247,3 @@ public partial class BoardWindow : Window
         menu.IsOpen = true;
     }
 }
-

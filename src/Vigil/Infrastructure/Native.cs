@@ -44,8 +44,19 @@ internal static class Native
         public int Left, Top, Right, Bottom;
         public int Width => Right - Left;
         public int Height => Bottom - Top;
+        public bool Contains(int x, int y) => x >= Left && x < Right && y >= Top && y < Bottom;
         public override string ToString() => $"({Left},{Top})-({Right},{Bottom})";
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINT
+    {
+        public int X, Y;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetCursorPos(out POINT lpPoint);
 
     [StructLayout(LayoutKind.Sequential)]
     public struct APPBARDATA
