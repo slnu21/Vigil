@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
@@ -5,8 +6,9 @@ using System.Text.Json;
 namespace Vigil.Sprites;
 
 /// <summary>
-/// Loads every animal manifest+sheet from the sprites directory and assigns a stable animal to
-/// each project (same project → same pet).
+/// Loads every animal manifest+sheet from the sprites directory and assigns a random animal to
+/// each session, cached so a session keeps its pet for its whole lifetime (no flicker on status
+/// changes). Different sessions — even in the same project — may get different animals.
 /// </summary>
 public sealed class AnimalRegistry
 {
@@ -16,6 +18,7 @@ public sealed class AnimalRegistry
     public static AnimalRegistry? Current { get; set; }
 
     private readonly List<SpriteSheet> _sheets = new();
+    private readonly Dictionary<string, SpriteSheet> _assigned = new();
 
     public bool Any => _sheets.Count > 0;
 
@@ -39,20 +42,17 @@ public sealed class AnimalRegistry
         }
     }
 
-    /// <summary>Stable per-project pet (deterministic hash → animal), or null if none loaded.</summary>
-    public SpriteSheet? PickFor(string project)
+    /// <summary>
+    /// Random pet for the session, cached by <paramref name="sessionKey"/> so the same session
+    /// always resolves to the same animal. Returns null if no sprites are loaded.
+    /// </summary>
+    public SpriteSheet? PickFor(string sessionKey)
     {
         if (_sheets.Count == 0) return null;
-        return _sheets[StableHash(project) % _sheets.Count];
-    }
+        if (_assigned.TryGetValue(sessionKey, out var existing)) return existing;
 
-    private static int StableHash(string s)
-    {
-        unchecked
-        {
-            int h = 17;
-            foreach (char c in s) h = h * 31 + c;
-            return h & 0x7fffffff;
-        }
+        var pick = _sheets[Random.Shared.Next(_sheets.Count)];
+        _assigned[sessionKey] = pick;
+        return pick;
     }
 }

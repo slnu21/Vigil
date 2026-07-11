@@ -6,9 +6,9 @@ using Vigil.Sessions;
 namespace Vigil.Sprites;
 
 /// <summary>
-/// Hosts a <see cref="PixelPet"/> for the session in its DataContext: picks the project's animal
-/// from <see cref="AnimalRegistry.Current"/> and switches clips as the session's status changes.
-/// Collapses if no sprites are available.
+/// Hosts a <see cref="PixelPet"/> for the session in its DataContext: picks the session's (random,
+/// cached) animal from <see cref="AnimalRegistry.Current"/> and switches clips as the session's
+/// status changes. Collapses if no sprites are available.
 /// </summary>
 public sealed class PetView : ContentControl
 {
@@ -31,7 +31,8 @@ public sealed class PetView : ContentControl
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(SessionModel.Status) or nameof(SessionModel.ProjectName))
+        // The animal is fixed per session (keyed by SessionId); only the clip tracks status.
+        if (e.PropertyName is nameof(SessionModel.Status))
             Apply();
     }
 
@@ -44,7 +45,7 @@ public sealed class PetView : ContentControl
             return;
         }
 
-        var sheet = reg.PickFor(_model.ProjectName);
+        var sheet = reg.PickFor(_model.SessionId);
         if (sheet is null)
         {
             Visibility = Visibility.Collapsed;
