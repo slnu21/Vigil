@@ -158,9 +158,10 @@
                                FontSize="13" FontWeight="SemiBold"
                                Foreground="{DynamicResource Vigil.Text}" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,8,0">
-                        <Button x:Name="GearBtn" Content="&#x2699;" Width="34" Height="34"
+                        <Button x:Name="GearBtn" Content="&#xE713;" Width="34" Height="34"
                                 Background="Transparent" BorderThickness="0" Cursor="Hand"
-                                Foreground="{DynamicResource Vigil.Faint}" FontSize="14"
+                                FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                Foreground="{DynamicResource Vigil.Faint}" FontSize="15"
                                 ToolTip="모니터 선택 / Choose monitor" Click="GearBtn_Click" />
                         <Button x:Name="CloseBtn" Content="&#x2715;" Width="34" Height="34"
                                 Background="Transparent" BorderThickness="0" Cursor="Hand"
