@@ -10,7 +10,8 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
-    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- InvariantGlobalization must stay off: it breaks WPF data binding
+         (XmlLanguage.GetSpecificCulture can't resolve en-US → InvalidOperationException). -->
   </PropertyGroup>
 
 </Project>

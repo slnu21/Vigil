@@ -1,48 +1,57 @@
+using System;
+using System.IO;
 using System.Windows;
-using System.Windows.Media;
+using System.Windows.Threading;
+using Vigil.Sessions;
 using Vigil.Theme;
 
 namespace Vigil.Ui;
 
 /// <summary>
-/// The docked dashboard panel. Phase 1: an empty, theme-aware Mica-style surface that the
-/// AppBarHost pins to the screen edge. Session cards populate <c>Body</c> in Phase 3.
+/// The docked dashboard panel. Reconciles session cards from the spool directory (live via
+/// <see cref="SpoolWatcher"/>) and ticks elapsed times once a second. Theme colours come from
+/// <see cref="Palette"/> via DynamicResource, so this code-behind only handles data + lifetime.
 /// </summary>
 public partial class BoardWindow : Window
 {
+    private static readonly string SpoolDir =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vigil", "sessions");
+
     private readonly ThemeService _theme;
+    private readonly BoardViewModel _vm = new();
+    private readonly SpoolWatcher _watcher;
+    private readonly DispatcherTimer _tick;
 
     public BoardWindow(ThemeService theme)
     {
         _theme = theme;
         InitializeComponent();
+        DataContext = _vm;
 
-        ApplyTheme();
-        _theme.Changed += (_, _) => Dispatcher.Invoke(ApplyTheme);
+        _watcher = new SpoolWatcher(SpoolDir);
+        _watcher.Changed += OnSpoolChanged;
+
+        _tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _tick.Tick += (_, _) => _vm.TickElapsed();
+
+        Loaded += (_, _) =>
+        {
+            _watcher.Start();
+            _tick.Start();
+        };
+        Closed += (_, _) =>
+        {
+            _tick.Stop();
+            _watcher.Dispose();
+        };
     }
 
-    private void ApplyTheme()
+    private void OnSpoolChanged()
     {
-        if (_theme.IsLight)
-        {
-            Root.Background = Brush(0xF3, 0xF3, 0xF6);
-            Brand.Foreground = Brush(0x1A, 0x1A, 0x22);
-            EmptyTitle.Foreground = Brush(0x3A, 0x3F, 0x52);
-            EmptySub.Foreground = Brush(0x7B, 0x81, 0x9A);
-            CloseBtn.Foreground = Brush(0x60, 0x66, 0x7C);
-        }
-        else
-        {
-            Root.Background = Brush(0x1E, 0x1E, 0x28);
-            Brand.Foreground = Brush(0xE6, 0xE6, 0xEE);
-            EmptyTitle.Foreground = Brush(0xC7, 0xCB, 0xDA);
-            EmptySub.Foreground = Brush(0x7B, 0x81, 0x9A);
-            CloseBtn.Foreground = Brush(0x9A, 0xA0, 0xB4);
-        }
+        // FileSystemWatcher/rescan fire off the UI thread; marshal the reconcile.
+        var snapshot = _watcher.Snapshot();
+        Dispatcher.BeginInvoke(() => _vm.Reconcile(snapshot));
     }
-
-    private static SolidColorBrush Brush(byte r, byte g, byte b) =>
-        new(Color.FromRgb(r, g, b));
 
     private void CloseBtn_Click(object sender, RoutedEventArgs e) => Close();
 }

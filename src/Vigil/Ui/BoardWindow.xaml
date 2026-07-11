@@ -1,44 +1,147 @@
 <Window x:Class="Vigil.Ui.BoardWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Vigil.Ui"
+        xmlns:s="clr-namespace:Vigil.Sessions"
+        xmlns:sys="clr-namespace:System;assembly=mscorlib"
+        xmlns:cm="clr-namespace:System.ComponentModel;assembly=WindowsBase"
+        xmlns:sc="clr-namespace:System.Windows.Controls;assembly=PresentationFramework"
         Title="Vigil"
-        WindowStyle="None"
-        ResizeMode="NoResize"
-        ShowInTaskbar="False"
-        AllowsTransparency="False"
-        Topmost="False"
+        WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
+        AllowsTransparency="False" Topmost="False"
         Width="360" Height="600"
-        UseLayoutRounding="True"
-        TextOptions.TextFormattingMode="Display"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
         FontFamily="Segoe UI Variable Text, Segoe UI">
 
-    <Border x:Name="Root" Background="#1E1E28">
+    <Window.Resources>
+        <local:StatusBrushConverter x:Key="StatusBrush" />
+        <local:InverseBoolToVisibilityConverter x:Key="InvBoolVis" />
+        <sc:BooleanToVisibilityConverter x:Key="BoolVis" />
+
+        <CollectionViewSource x:Key="SortedSessions" Source="{Binding Sessions}" IsLiveSortingRequested="True">
+            <CollectionViewSource.SortDescriptions>
+                <cm:SortDescription PropertyName="SortRank" Direction="Ascending" />
+                <cm:SortDescription PropertyName="StatusSince" Direction="Ascending" />
+            </CollectionViewSource.SortDescriptions>
+            <CollectionViewSource.LiveSortingProperties>
+                <sys:String>SortRank</sys:String>
+                <sys:String>StatusSince</sys:String>
+            </CollectionViewSource.LiveSortingProperties>
+        </CollectionViewSource>
+
+        <!-- One session card -->
+        <DataTemplate x:Key="SessionCardTemplate" DataType="{x:Type s:SessionModel}">
+            <Border BorderBrush="{DynamicResource Vigil.Border}" BorderThickness="0,0,0,1">
+                <Grid>
+                    <Rectangle Width="3" HorizontalAlignment="Left"
+                               Fill="{Binding StripeKey, Converter={StaticResource StatusBrush}}" />
+                    <StackPanel Margin="18,13,16,15">
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                                         Fill="{Binding StatusKey, Converter={StaticResource StatusBrush}}" />
+                                <TextBlock Text="{Binding StatusLabel}" Margin="7,0,0,0"
+                                           FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{Binding StatusKey, Converter={StaticResource StatusBrush}}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding ElapsedText}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       FontFamily="Cascadia Code, Consolas" FontSize="12"
+                                       Foreground="{DynamicResource Vigil.Faint}" />
+                        </Grid>
+
+                        <TextBlock Text="{Binding MetaLine}" Margin="0,7,0,0"
+                                   FontSize="12" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource Vigil.TextMuted}" />
+
+                        <TextBlock Text="{Binding Title}" Margin="0,3,0,0"
+                                   FontSize="13.5" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource Vigil.Text}"
+                                   Visibility="{Binding HasTitle, Converter={StaticResource BoolVis}}" />
+
+                        <Border Margin="0,9,0,0" Padding="9,6" CornerRadius="5"
+                                Background="{DynamicResource Vigil.Surface2}"
+                                BorderBrush="{DynamicResource Vigil.Border}" BorderThickness="1"
+                                Visibility="{Binding HasTool, Converter={StaticResource BoolVis}}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding ToolName}" FontFamily="Cascadia Code, Consolas"
+                                           FontSize="11.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Vigil.Text}" />
+                                <TextBlock Text="{Binding ToolDetail}" Margin="8,0,0,0"
+                                           FontFamily="Cascadia Code, Consolas" FontSize="11.5"
+                                           TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource Vigil.TextMuted}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Border Background="{DynamicResource Vigil.Surface}">
         <DockPanel LastChildFill="True">
 
             <!-- Header -->
             <Grid DockPanel.Dock="Top" Height="46">
-                <TextBlock x:Name="Brand" Text="VIGIL"
-                           VerticalAlignment="Center" Margin="16,0,0,0"
-                           FontSize="14" FontWeight="SemiBold"
-                           Foreground="#E6E6EE" />
-                <Button x:Name="CloseBtn" Content="&#x2715;"
-                        Width="34" Height="34"
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                    <Ellipse Width="9" Height="9" Stroke="{DynamicResource Vigil.Accent}" StrokeThickness="2" />
+                    <TextBlock Text="VIGIL" Margin="8,0,0,0" FontSize="13" FontWeight="SemiBold"
+                               Foreground="{DynamicResource Vigil.Text}" />
+                </StackPanel>
+                <Button x:Name="CloseBtn" Content="&#x2715;" Width="34" Height="34"
                         HorizontalAlignment="Right" Margin="0,0,8,0"
-                        Background="Transparent" BorderThickness="0"
-                        Foreground="#9AA0B4" FontSize="13" Cursor="Hand"
+                        Background="Transparent" BorderThickness="0" Cursor="Hand"
+                        Foreground="{DynamicResource Vigil.Faint}" FontSize="13"
                         ToolTip="종료 / Exit" Click="CloseBtn_Click" />
             </Grid>
 
-            <!-- Empty-state body (session cards land here in Phase 3) -->
-            <Grid x:Name="Body">
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <TextBlock x:Name="EmptyTitle" Text="세션 없음"
-                               HorizontalAlignment="Center"
-                               FontSize="15" Foreground="#C7CBDA" />
-                    <TextBlock x:Name="EmptySub" Text="살아있는 Claude Code 세션이 여기 표시됩니다"
-                               HorizontalAlignment="Center" TextAlignment="Center"
-                               Margin="0,6,0,0" MaxWidth="240" TextWrapping="Wrap"
-                               FontSize="12" Foreground="#7B819A" />
+            <!-- Footer -->
+            <Border DockPanel.Dock="Bottom" Height="34"
+                    BorderBrush="{DynamicResource Vigil.Border}" BorderThickness="0,1,0,0"
+                    Visibility="{Binding HasSessions, Converter={StaticResource BoolVis}}">
+                <TextBlock Text="{Binding FooterText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           FontSize="11" Foreground="{DynamicResource Vigil.Faint}" />
+            </Border>
+
+            <!-- Body -->
+            <Grid>
+                <DockPanel LastChildFill="True"
+                           Visibility="{Binding HasSessions, Converter={StaticResource BoolVis}}">
+                    <!-- Hero counter -->
+                    <Border DockPanel.Dock="Top" Padding="16,20,16,16"
+                            BorderBrush="{DynamicResource Vigil.Border}" BorderThickness="0,0,0,1">
+                        <Grid>
+                            <StackPanel Visibility="{Binding HasWaiting, Converter={StaticResource BoolVis}}">
+                                <TextBlock Text="{Binding WaitingCount}" HorizontalAlignment="Center"
+                                           FontSize="40" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Vigil.Accent}" />
+                                <TextBlock Text="개가 당신을 기다리고 있습니다" HorizontalAlignment="Center"
+                                           Margin="0,6,0,0" FontSize="12.5"
+                                           Foreground="{DynamicResource Vigil.TextMuted}" />
+                            </StackPanel>
+                            <TextBlock x:Name="CalmHero" Text="대기 없음" HorizontalAlignment="Center"
+                                       FontSize="13" Foreground="{DynamicResource Vigil.TextMuted}"
+                                       Visibility="{Binding HasWaiting, Converter={StaticResource InvBoolVis}}" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Card list -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding Source={StaticResource SortedSessions}}"
+                                      ItemTemplate="{StaticResource SessionCardTemplate}" />
+                    </ScrollViewer>
+                </DockPanel>
+
+                <!-- Empty state -->
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
+                            Visibility="{Binding HasSessions, Converter={StaticResource InvBoolVis}}"
+                            x:Name="EmptyState">
+                    <TextBlock Text="세션 없음" HorizontalAlignment="Center" FontSize="15"
+                               Foreground="{DynamicResource Vigil.TextMuted}" />
+                    <TextBlock Text="살아있는 Claude Code 세션이 여기 표시됩니다"
+                               HorizontalAlignment="Center" TextAlignment="Center" Margin="0,6,0,0"
+                               MaxWidth="240" TextWrapping="Wrap" FontSize="12"
+                               Foreground="{DynamicResource Vigil.Faint}" />
                 </StackPanel>
             </Grid>
 

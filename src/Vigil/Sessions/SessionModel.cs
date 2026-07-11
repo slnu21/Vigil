@@ -1,0 +1,124 @@
+using System;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.CompilerServices;
+
+namespace Vigil.Sessions;
+
+/// <summary>
+/// A live session shown as one card. Updated in place from successive <see cref="SpoolRecord"/>s
+/// so the UI keeps a stable item (no flicker) as status changes.
+/// </summary>
+public sealed class SessionModel : INotifyPropertyChanged
+{
+    public string SessionId { get; }
+
+    public SessionModel(string sessionId) => SessionId = sessionId;
+
+    private SessionStatus _status = SessionStatus.Idle;
+    public SessionStatus Status
+    {
+        get => _status;
+        private set { if (Set(ref _status, value)) { Raise(nameof(StatusLabel)); Raise(nameof(StatusKey)); Raise(nameof(StripeKey)); Raise(nameof(SortRank)); } }
+    }
+
+    private DateTimeOffset _statusSince = DateTimeOffset.UtcNow;
+    public DateTimeOffset StatusSince
+    {
+        get => _statusSince;
+        private set { if (Set(ref _statusSince, value)) RefreshElapsed(); }
+    }
+
+    private string? _cwd;
+    public string? Cwd
+    {
+        get => _cwd;
+        private set { if (Set(ref _cwd, value)) Raise(nameof(ProjectName)); }
+    }
+
+    private string? _toolName;
+    public string? ToolName { get => _toolName; private set { if (Set(ref _toolName, value)) Raise(nameof(HasTool)); } }
+
+    private string? _toolDetail;
+    public string? ToolDetail { get => _toolDetail; private set { if (Set(ref _toolDetail, value)) Raise(nameof(HasTool)); } }
+
+    public string? TranscriptPath { get; private set; }
+    public string? Message { get; private set; }
+
+    // ---- Phase 5 (transcript tail) fills these; null-safe for now ----
+    private string? _title;
+    public string? Title { get => _title; set { if (Set(ref _title, value)) Raise(nameof(HasTitle)); } }
+
+    private string? _branch;
+    public string? Branch { get => _branch; set { if (Set(ref _branch, value)) Raise(nameof(MetaLine)); } }
+
+    // ---- derived display ----
+    public string StatusLabel => SessionStatusInfo.Label(Status);
+    public string StatusKey => SessionStatusInfo.ColorKey(Status);
+
+    /// <summary>Left stripe colour key; idle has no stripe.</summary>
+    public string StripeKey => Status == SessionStatus.Idle ? "None" : SessionStatusInfo.ColorKey(Status);
+
+    public int SortRank => (int)Status;
+
+    public string ProjectName =>
+        string.IsNullOrEmpty(Cwd) ? "?" : (Path.GetFileName(Cwd!.TrimEnd('\\', '/')) is { Length: > 0 } n ? n : Cwd!);
+
+    public string MetaLine => string.IsNullOrEmpty(Branch) ? ProjectName : $"{ProjectName} · {Branch}";
+
+    public bool HasTitle => !string.IsNullOrWhiteSpace(Title);
+    public bool HasTool => !string.IsNullOrWhiteSpace(ToolName);
+
+    private string _elapsedText = "0:00";
+    public string ElapsedText { get => _elapsedText; private set => Set(ref _elapsedText, value); }
+
+    public void RefreshElapsed() =>
+        ElapsedText = SessionStatusInfo.Elapsed(DateTimeOffset.UtcNow - StatusSince);
+
+    /// <summary>Apply the latest spool record. Only bumps StatusSince when the status actually changes.</summary>
+    public void Apply(SpoolRecord r)
+    {
+        var newStatus = SessionStatusInfo.Parse(r.Status);
+        var since = r.StatusSince ?? DateTimeOffset.UtcNow;
+
+        Cwd = r.Cwd;
+        TranscriptPath = r.TranscriptPath;
+        Message = r.Message;
+        ToolName = r.ToolName;
+        ToolDetail = r.ToolDetail;
+
+        if (newStatus != Status)
+        {
+            Status = newStatus;
+            StatusSince = since;
+        }
+        else
+        {
+            // Same status: keep the earliest known start so elapsed doesn't reset on refreshes.
+            if (since < StatusSince) StatusSince = since;
+        }
+        RefreshElapsed();
+    }
+
+    /// <summary>Mark the session dead (owner process gone) without removing the card yet.</summary>
+    public void MarkDead()
+    {
+        if (Status != SessionStatus.Dead)
+        {
+            Status = SessionStatus.Dead;
+            StatusSince = DateTimeOffset.UtcNow;
+            RefreshElapsed();
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void Raise([CallerMemberName] string? n = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(n));
+    private bool Set<T>(ref T field, T value, [CallerMemberName] string? n = null)
+    {
+        if (Equals(field, value)) return false;
+        field = value;
+        Raise(n);
+        return true;
+    }
+}
