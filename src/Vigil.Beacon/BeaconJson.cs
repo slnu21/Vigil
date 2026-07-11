@@ -61,7 +61,8 @@ internal sealed class SlRateLimits
 internal sealed class SlRateWindow
 {
     [JsonPropertyName("used_percentage")] public double? UsedPercentage { get; set; }
-    [JsonPropertyName("resets_at")] public string? ResetsAt { get; set; }
+    // Claude Code sends resets_at as a Unix timestamp (seconds), not an ISO string.
+    [JsonPropertyName("resets_at")] public long? ResetsAt { get; set; }
 }
 
 /// <summary>Usage file the board reads (camelCase). Matches Vigil.Sessions.UsageRecord.</summary>

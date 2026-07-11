@@ -130,7 +130,12 @@ internal static class Program
 
     private static UsageWindowOut? ToWindow(SlRateWindow? w) =>
         w?.UsedPercentage is null ? null
-            : new UsageWindowOut { UsedPercentage = w.UsedPercentage, ResetsAt = w.ResetsAt };
+            : new UsageWindowOut
+            {
+                UsedPercentage = w.UsedPercentage,
+                // Normalize the Unix-seconds reset time to an ISO string the board can parse.
+                ResetsAt = w.ResetsAt is long s ? DateTimeOffset.FromUnixTimeSeconds(s).ToString("o") : null,
+            };
 
     private static HookInput? ReadInput()
     {
