@@ -1,0 +1,14 @@
+{
+  "animal": "dachshund",
+  "sheet": "dachshund.png",
+  "frameWidth": 352,
+  "frameHeight": 384,
+  "cols": 4,
+  "rows": 2,
+  "clips": {
+    "idle":    { "frames": [4], "fps": 1 },
+    "working": { "frames": [3, 5, 6, 7], "fps": 8 },
+    "waiting": { "frames": [0, 1], "fps": 3 },
+    "dead":    { "frames": [4], "fps": 1, "desat": true }
+  }
+}
