@@ -246,42 +246,81 @@
                                FontSize="11" Foreground="{DynamicResource Vigil.Faint}" />
                 </Border>
 
-                <!-- Body -->
+                <!-- Body: hero + cards (top) with the quick memo filling the rest -->
                 <Grid>
-                    <DockPanel LastChildFill="True"
-                               Visibility="{Binding HasSessions, Converter={StaticResource BoolVis}}">
-                        <Border DockPanel.Dock="Top" Padding="16,18,16,14"
-                                BorderBrush="{DynamicResource Vigil.Border}" BorderThickness="0,0,0,1">
-                            <Grid>
-                                <StackPanel Visibility="{Binding HasWaiting, Converter={StaticResource BoolVis}}">
-                                    <TextBlock Text="{Binding WaitingCount}" HorizontalAlignment="Center"
-                                               FontSize="36" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource Vigil.Accent}" />
-                                    <TextBlock Text="개가 당신을 기다리고 있습니다" HorizontalAlignment="Center"
-                                               Margin="0,4,0,0" FontSize="12.5"
-                                               Foreground="{DynamicResource Vigil.TextMuted}" />
-                                </StackPanel>
-                                <TextBlock Text="대기 없음" HorizontalAlignment="Center"
-                                           FontSize="13" Foreground="{DynamicResource Vigil.TextMuted}"
-                                           Visibility="{Binding HasWaiting, Converter={StaticResource InvBoolVis}}" />
-                            </Grid>
-                        </Border>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <!-- hero (waiting count) -->
+                    <Border Grid.Row="0" Padding="16,18,16,14"
+                            BorderBrush="{DynamicResource Vigil.Border}" BorderThickness="0,0,0,1"
+                            Visibility="{Binding HasSessions, Converter={StaticResource BoolVis}}">
+                        <Grid>
+                            <StackPanel Visibility="{Binding HasWaiting, Converter={StaticResource BoolVis}}">
+                                <TextBlock Text="{Binding WaitingCount}" HorizontalAlignment="Center"
+                                           FontSize="36" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Vigil.Accent}" />
+                                <TextBlock Text="개가 당신을 기다리고 있습니다" HorizontalAlignment="Center"
+                                           Margin="0,4,0,0" FontSize="12.5"
+                                           Foreground="{DynamicResource Vigil.TextMuted}" />
+                            </StackPanel>
+                            <TextBlock Text="대기 없음" HorizontalAlignment="Center"
+                                       FontSize="13" Foreground="{DynamicResource Vigil.TextMuted}"
+                                       Visibility="{Binding HasWaiting, Converter={StaticResource InvBoolVis}}" />
+                        </Grid>
+                    </Border>
+
+                    <!-- session cards, or the empty-state notice -->
+                    <Grid Grid.Row="1">
+                        <ScrollViewer MaxHeight="460" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      Visibility="{Binding HasSessions, Converter={StaticResource BoolVis}}">
                             <ItemsControl ItemsSource="{Binding Source={StaticResource SortedSessions}}"
                                           ItemTemplate="{StaticResource SessionCardTemplate}" />
                         </ScrollViewer>
-                    </DockPanel>
+                        <StackPanel Margin="0,28,0,0" HorizontalAlignment="Center"
+                                    Visibility="{Binding HasSessions, Converter={StaticResource InvBoolVis}}">
+                            <TextBlock Text="세션 없음" HorizontalAlignment="Center" FontSize="15"
+                                       Foreground="{DynamicResource Vigil.TextMuted}" />
+                            <TextBlock Text="살아있는 Claude Code 세션이 여기 표시됩니다"
+                                       HorizontalAlignment="Center" TextAlignment="Center" Margin="0,6,0,0"
+                                       MaxWidth="240" TextWrapping="Wrap" FontSize="12"
+                                       Foreground="{DynamicResource Vigil.Faint}" />
+                        </StackPanel>
+                    </Grid>
 
-                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
-                                Visibility="{Binding HasSessions, Converter={StaticResource InvBoolVis}}">
-                        <TextBlock Text="세션 없음" HorizontalAlignment="Center" FontSize="15"
-                                   Foreground="{DynamicResource Vigil.TextMuted}" />
-                        <TextBlock Text="살아있는 Claude Code 세션이 여기 표시됩니다"
-                                   HorizontalAlignment="Center" TextAlignment="Center" Margin="0,6,0,0"
-                                   MaxWidth="240" TextWrapping="Wrap" FontSize="12"
-                                   Foreground="{DynamicResource Vigil.Faint}" />
-                    </StackPanel>
+                    <!-- Quick memo (fills the remaining space) -->
+                    <Border Grid.Row="2" Margin="14,12,16,12" CornerRadius="6"
+                            Background="{DynamicResource Vigil.Surface2}"
+                            BorderBrush="{DynamicResource Vigil.Border}" BorderThickness="1">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="메모" Margin="11,8,11,2"
+                                       FontSize="10.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Vigil.Faint}" />
+                            <Grid Grid.Row="1">
+                                <TextBlock x:Name="MemoWatermark"
+                                           Text="여기에 메모…  세션 간 TODO·스니펫·생각을 적어두세요"
+                                           Margin="12,2,12,10" FontSize="12.5" IsHitTestVisible="False"
+                                           TextWrapping="Wrap" VerticalAlignment="Top"
+                                           Foreground="{DynamicResource Vigil.Faint}" />
+                                <TextBox x:Name="MemoBox" TextChanged="MemoBox_TextChanged"
+                                         AcceptsReturn="True" AcceptsTab="False" TextWrapping="Wrap"
+                                         VerticalScrollBarVisibility="Auto"
+                                         Background="Transparent" BorderThickness="0"
+                                         Padding="12,2,12,10" FontSize="12.5"
+                                         Foreground="{DynamicResource Vigil.Text}"
+                                         CaretBrush="{DynamicResource Vigil.Text}"
+                                         VerticalContentAlignment="Top" />
+                            </Grid>
+                        </Grid>
+                    </Border>
                 </Grid>
             </DockPanel>
         </Border>
