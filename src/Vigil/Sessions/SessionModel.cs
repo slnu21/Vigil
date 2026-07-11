@@ -56,7 +56,13 @@ public sealed class SessionModel : INotifyPropertyChanged
     private string? _branch;
     public string? Branch { get => _branch; set { if (Set(ref _branch, value)) Raise(nameof(MetaLine)); } }
 
-    // ---- context usage (from transcript tail) ----
+    // ---- context usage ----
+    // Two sources: the statusline read (exact, matches the terminal) and the transcript tail
+    // (approximate, always available). The statusline value wins while it's fresh; the transcript
+    // is the fallback so a session with no recent render still shows a ctx figure.
+    private static readonly TimeSpan StatuslineFresh = TimeSpan.FromSeconds(90);
+    private DateTime _ctxStatuslineAtUtc = DateTime.MinValue;
+
     private double? _ctxFraction;
     public double? CtxFraction
     {
@@ -67,6 +73,16 @@ public sealed class SessionModel : INotifyPropertyChanged
     public bool HasCtx => CtxFraction is not null;
     public string CtxPercentText => CtxFraction is double f ? $"{(int)Math.Round(f * 100)}%" : "";
 
+    private string _ctxTokensText = "";
+    /// <summary>"74k / 200k" style context fill, when the statusline provided token counts.</summary>
+    public string CtxTokensText
+    {
+        get => _ctxTokensText;
+        private set { if (Set(ref _ctxTokensText, value)) Raise(nameof(HasCtxTokens)); }
+    }
+
+    public bool HasCtxTokens => !string.IsNullOrEmpty(CtxTokensText);
+
     /// <summary>File mtime of the last transcript read, so we only re-parse on change.</summary>
     public DateTime LastTranscriptMtime { get; private set; } = DateTime.MinValue;
 
@@ -76,8 +92,22 @@ public sealed class SessionModel : INotifyPropertyChanged
         LastTranscriptMtime = mtime;
         if (!string.IsNullOrWhiteSpace(info.Title)) Title = info.Title;
         if (!string.IsNullOrWhiteSpace(info.Branch)) Branch = info.Branch;
-        if (info.CtxFraction is not null) CtxFraction = info.CtxFraction;
+        // Don't clobber a fresh, exact statusline reading with the tail heuristic.
+        if (info.CtxFraction is not null && DateTime.UtcNow - _ctxStatuslineAtUtc > StatuslineFresh)
+            CtxFraction = info.CtxFraction;
     }
+
+    /// <summary>Apply the exact context fill from a statusline render (preferred over the tail).</summary>
+    public void ApplyUsageContext(double usedPercentage, long? inTokens, long? windowSize, DateTimeOffset tsUtc)
+    {
+        _ctxStatuslineAtUtc = tsUtc.UtcDateTime;
+        CtxFraction = Math.Clamp(usedPercentage / 100.0, 0, 1);
+        CtxTokensText = inTokens is long it && windowSize is long ws && ws > 0
+            ? $"{Kilo(it)} / {Kilo(ws)}"
+            : "";
+    }
+
+    private static string Kilo(long n) => n >= 1000 ? $"{n / 1000.0:0.#}k" : n.ToString();
 
     // ---- derived display ----
     public string StatusLabel => SessionStatusInfo.Label(Status);

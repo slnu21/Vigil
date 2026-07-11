@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using Vigil.Models;
 using Vigil.Sessions;
 
 namespace Vigil.Ui;
@@ -22,6 +24,9 @@ public sealed class BoardViewModel : INotifyPropertyChanged
     }
 
     public bool HasWaiting => WaitingCount > 0;
+
+    /// <summary>Account-wide 5h/7d subscription budget, fed from statusline usage reads.</summary>
+    public AccountUsage Usage { get; } = new();
 
     private bool _hasSessions;
     public bool HasSessions { get => _hasSessions; private set => Set(ref _hasSessions, value); }
@@ -60,10 +65,44 @@ public sealed class BoardViewModel : INotifyPropertyChanged
         RecomputeSummary();
     }
 
-    /// <summary>1 Hz: recompute each card's elapsed label.</summary>
+    /// <summary>
+    /// Merge a usage snapshot: the newest record drives the account-wide 5h/7d budget, and each
+    /// record's exact context fill is routed to its matching session card (preferred over the tail).
+    /// </summary>
+    public void ReconcileUsage(IReadOnlyList<UsageRecord> records)
+    {
+        if (records.Count == 0) return;
+
+        // Account rate limits are the same for every session, so the most recent read wins.
+        UsageRecord? newest = null;
+        foreach (var r in records)
+        {
+            if (r.FiveHour is null && r.SevenDay is null) continue;
+            if (newest is null || (r.Ts ?? DateTimeOffset.MinValue) > (newest.Ts ?? DateTimeOffset.MinValue))
+                newest = r;
+        }
+        if (newest is not null)
+            Usage.Update(
+                newest.FiveHour?.UsedPercentage, newest.FiveHour?.ResetsAt,
+                newest.SevenDay?.UsedPercentage, newest.SevenDay?.ResetsAt,
+                newest.Ts ?? DateTimeOffset.UtcNow);
+
+        // Per-session exact context.
+        foreach (var r in records)
+        {
+            if (r.SessionId is not { Length: > 0 } id) continue;
+            if (r.Context?.UsedPercentage is not double used) continue;
+            FindById(id)?.ApplyUsageContext(
+                used, r.Context.TotalInputTokens, r.Context.ContextWindowSize,
+                r.Ts ?? DateTimeOffset.UtcNow);
+        }
+    }
+
+    /// <summary>1 Hz: recompute each card's elapsed label and the budget reset countdowns.</summary>
     public void TickElapsed()
     {
         foreach (var s in Sessions) s.RefreshElapsed();
+        Usage.RefreshResets();
     }
 
     private void RecomputeSummary()
