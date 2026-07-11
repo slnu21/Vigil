@@ -41,7 +41,7 @@ public partial class App : Application
         _board = new BoardWindow(_theme);
         _appBar = new AppBarHost(_board,
             () => MonitorLayout.Resolve(_settings.Current.TargetMonitorDevice),
-            s.WidthDip, s.MinWidthPx, s.MaxWidthPx);
+            s.WidthDip, s.MinWidthDip, s.MaxWidthDip);
         _board.Dock = new DockController(_settings, _appBar);
         _board.SourceInitialized += (_, _) => _appBar!.Attach();
         _board.Show();

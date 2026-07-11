@@ -20,8 +20,8 @@ internal sealed class AppBarHost : IDisposable
     private readonly Window _window;
     private readonly Func<MonitorInfo> _targetProvider;
     private readonly double _widthDip;
-    private readonly int _minWidthPx;
-    private readonly int _maxWidthPx;
+    private readonly double _minWidthDip;
+    private readonly double _maxWidthDip;
 
     private IntPtr _hwnd;
     private bool _registered;
@@ -35,13 +35,13 @@ internal sealed class AppBarHost : IDisposable
     /// effect immediately.
     /// </param>
     public AppBarHost(Window window, Func<MonitorInfo> targetProvider,
-        double widthDip = 360, int minWidthPx = 300, int maxWidthPx = 420)
+        double widthDip = 360, double minWidthDip = 300, double maxWidthDip = 460)
     {
         _window = window ?? throw new ArgumentNullException(nameof(window));
         _targetProvider = targetProvider ?? throw new ArgumentNullException(nameof(targetProvider));
         _widthDip = widthDip;
-        _minWidthPx = minWidthPx;
-        _maxWidthPx = maxWidthPx;
+        _minWidthDip = minWidthDip;
+        _maxWidthDip = maxWidthDip;
     }
 
     /// <summary>Call from the window's <see cref="Window.SourceInitialized"/>.</summary>
@@ -107,8 +107,10 @@ internal sealed class AppBarHost : IDisposable
 
     private int ClampWidth(uint dpi)
     {
-        int px = (int)Math.Round(_widthDip * dpi / 96.0);
-        return Math.Clamp(px, _minWidthPx, _maxWidthPx);
+        // Clamp in DIPs so the panel keeps a consistent visual size, THEN scale to physical px
+        // for the target monitor's DPI. (Clamping physical px would shrink it on high-DPI.)
+        double dip = Math.Clamp(_widthDip, _minWidthDip, _maxWidthDip);
+        return (int)Math.Round(dip * dpi / 96.0);
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
