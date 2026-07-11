@@ -19,6 +19,15 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        // Installer commands report status and exit codes (not part of the silent hook path).
+        switch (args.Length > 0 ? args[0] : "")
+        {
+            case "--install-hooks": return InstallerCli.InstallHooks(args);
+            case "--uninstall-hooks": return InstallerCli.UninstallHooks(args);
+            case "--install-statusline": return InstallerCli.InstallStatusline(args);
+            case "--uninstall-statusline": return InstallerCli.UninstallStatusline(args);
+        }
+
         try { Run(args); }
         catch { /* fail-soft: never disrupt the session */ }
         return 0;
