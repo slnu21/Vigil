@@ -14,6 +14,11 @@ namespace Vigil.Beacon;
 /// stdout is injected into the model, and Stop stdout can force Claude to keep working.
 ///
 /// Usage: <c>beacon --event &lt;SessionStart|UserPromptSubmit|Notification|Stop|SessionEnd&gt;</c>
+///
+/// Add <c>--dump</c> to also write the raw stdin bytes to <c>%LOCALAPPDATA%\Vigil\dump\</c> before
+/// parsing. The hook payload shape is only partly documented (<c>agent_id</c> is "present only when
+/// the hook fires inside a subagent", and nothing says whether a subagent event's <c>session_id</c>
+/// is the parent's), so capture the real thing instead of guessing.
 /// </summary>
 internal static class Program
 {
@@ -43,7 +48,10 @@ internal static class Program
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vigil", "sessions");
         Directory.CreateDirectory(root);
 
-        HookInput? input = ReadInput();
+        byte[] raw = ReadStdinBytes();
+        if (Array.IndexOf(args, "--dump") >= 0) DumpRaw(ev, raw);
+
+        HookInput? input = ParseHookInput(raw);
         string? sessionId = input?.SessionId;
         if (string.IsNullOrEmpty(sessionId))
             sessionId = Environment.GetEnvironmentVariable("CLAUDE_CODE_SESSION_ID");
@@ -54,15 +62,39 @@ internal static class Program
         if (ev == "SessionEnd")
         {
             try { File.Delete(target); } catch { }
+            Subagents.RemoveForSession(sessionId);
             return;
         }
+
+        // Subagent lifecycle. SubagentStart is the only event that announces a child; SubagentStop and
+        // Stop carry background_tasks, an authoritative snapshot we reconcile against so a lost Stop
+        // can't leak a row (Stop fires every turn, so the set self-heals without a timer sweep).
+        if (ev == "SubagentStart")
+        {
+            Subagents.Write(sessionId, input);
+            return;
+        }
+        if (ev == "SubagentStop")
+        {
+            Subagents.Remove(input?.AgentId);                                        // also covers a null snapshot
+            Subagents.Reconcile(sessionId, input?.BackgroundTasks, input?.AgentId);  // must not re-adopt it
+            return;
+        }
+        if (ev == "Stop")
+            Subagents.Reconcile(sessionId, input?.BackgroundTasks);
+
+        string? status = MapStatus(ev, input?.NotificationType);
+        // No status change (e.g. auth_success, or a notification_type we don't model): leave the spool
+        // alone rather than overwrite it. This is what keeps a Stop's "awaiting_input" from being
+        // silently demoted by a later idle notification.
+        if (status is null) return;
 
         var (pid, created) = BeaconNative.FindClaudeAncestor();
 
         var outObj = new SpoolOut
         {
             SessionId = sessionId,
-            Status = MapStatus(ev, input?.NotificationType),
+            Status = status,
             StatusSince = DateTime.UtcNow.ToString("o"),
             Event = ev,
             Cwd = input?.Cwd,
@@ -146,12 +178,28 @@ internal static class Program
                 ResetsAt = w.ResetsAt is long s ? DateTimeOffset.FromUnixTimeSeconds(s).ToString("o") : null,
             };
 
-    private static HookInput? ReadInput()
+    private static HookInput? ParseHookInput(byte[] bytes)
     {
-        byte[] bytes = ReadStdinBytes();
         if (bytes.Length == 0) return null;
         try { return JsonSerializer.Deserialize(StripBom(bytes), BeaconJsonContext.Default.HookInput); }
         catch { return null; }
+    }
+
+    /// <summary>
+    /// Capture the raw stdin for inspection. Filename sorts chronologically and carries the event so a
+    /// dump directory reads as a session timeline. Same invariants as the hook path (silent, never throws).
+    /// </summary>
+    private static void DumpRaw(string ev, byte[] bytes)
+    {
+        try
+        {
+            string dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vigil", "dump");
+            Directory.CreateDirectory(dir);
+            string name = $"{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}-{(ev.Length > 0 ? ev : "unknown")}.json";
+            File.WriteAllBytes(Path.Combine(dir, name), bytes);
+        }
+        catch { }
     }
 
     private static StatuslineInput? ReadStatuslineInput()
@@ -181,12 +229,28 @@ internal static class Program
         return new ReadOnlySpan<byte>(bytes, start, bytes.Length - start);
     }
 
-    private static string MapStatus(string ev, string? notificationType) => ev switch
+    /// <summary>
+    /// Event -> session status, or null for "this event doesn't change the status" (caller skips the write).
+    ///
+    /// The null cases matter: Notification carries eight documented types and only some are transitions.
+    /// The previous mapping collapsed every non-permission_prompt type to "idle", so the idle notification
+    /// that follows a Stop by ~a minute silently demoted "awaiting_input" -> "idle" and the card stopped
+    /// asking for attention. Anything unmodelled (including types added later) now leaves the spool alone.
+    /// </summary>
+    private static string? MapStatus(string ev, string? notificationType) => ev switch
     {
         "SessionStart" => "idle",
         "UserPromptSubmit" => "working",
         "Stop" => "awaiting_input",
-        "Notification" => notificationType == "permission_prompt" ? "awaiting_permission" : "idle",
-        _ => "idle",
+        "Notification" => notificationType switch
+        {
+            "permission_prompt" => "awaiting_permission",
+            "elicitation_dialog" => "awaiting_permission",  // blocks on a user response, same as a permission ask
+            "idle_prompt" => "awaiting_input",              // still the user's turn, not idle
+            "agent_needs_input" => "awaiting_input",
+            "agent_completed" => "awaiting_input",          // result is waiting on the user
+            _ => null,                                      // auth_success, elicitation_complete/response, unknown
+        },
+        _ => null,
     };
 }
