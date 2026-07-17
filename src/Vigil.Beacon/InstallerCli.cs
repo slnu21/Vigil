@@ -15,12 +15,15 @@ namespace Vigil.Beacon;
 internal static class InstallerCli
 {
     // event -> (async?, timeout seconds?). SessionEnd is blocking with a short timeout; the rest are async.
+    // Subagent events feed the subagent tree; they are observational, so they stay async like the others.
     private static readonly (string Event, bool Async, int? Timeout)[] Events =
     {
         ("SessionStart", true, null),
         ("UserPromptSubmit", true, null),
         ("Notification", true, null),
         ("Stop", true, null),
+        ("SubagentStart", true, null),
+        ("SubagentStop", true, null),
         ("SessionEnd", false, 5),
     };
 
@@ -42,13 +45,16 @@ internal static class InstallerCli
 
             var hooks = GetOrAddObject(root, "hooks");
             string cmdBase = $"\"{BeaconPath()}\"";
+            // --dump makes the installed hooks capture their raw stdin. For inspecting payload shapes
+            // the docs leave open; not for normal use (it writes a file per event).
+            string dump = Array.IndexOf(args, "--dump") >= 0 ? " --dump" : "";
 
             foreach (var (ev, async, timeout) in Events)
             {
                 var arr = GetOrAddArray(hooks, ev);
                 RemoveVigilHooks(arr);
 
-                var hook = new JsonObject { ["type"] = "command", ["command"] = $"{cmdBase} --event {ev}" };
+                var hook = new JsonObject { ["type"] = "command", ["command"] = $"{cmdBase} --event {ev}{dump}" };
                 if (timeout is int t) hook["timeout"] = t;
                 if (async) hook["async"] = true;
 
@@ -56,7 +62,7 @@ internal static class InstallerCli
             }
 
             Save(path, root);
-            Console.WriteLine($"[hooks] installed 5 Vigil hooks -> {path}");
+            Console.WriteLine($"[hooks] installed {Events.Length} Vigil hooks{(dump.Length > 0 ? " (dump on)" : "")} -> {path}");
             return 0;
         }
         catch (Exception e) { Console.Error.WriteLine("[hooks] install failed: " + e.Message); return 1; }
